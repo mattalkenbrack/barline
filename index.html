@@ -382,7 +382,7 @@ details.syntax summary { cursor: pointer; color: var(--muted); padding: 4px 0; }
   const FL = ["C","Db","D","Eb","E","F","Gb","G","Ab","A","Bb","B"];
   const DEG = ["1","b2","2","b3","3","4","b5","5","b6","6","b7","7"];
   const CHORD_RE = /^([A-G])([#b♯♭]?)((?:maj|min|dim|aug|sus|add|alt|m|M|[0-9]|[#b♯♭+°øΔ()\-,])*)(?:\/([A-G])([#b♯♭]?))?$/;
-  const META_RE = /^(title|artist|by|key|tempo|bpm|time|capo|feel):\s*(.*)$/i;
+  const META_RE = /^(title|artist|by|key|tempo|bpm|time|capo|feel|tuning):\s*(.*)$/i;
   const NC_RE = /^n\.?c\.?$/i;
 
   const idx = (l, a) => (NOTE[l] + (a === "#" || a === "♯" ? 1 : a === "b" || a === "♭" ? -1 : 0) + 12) % 12;
@@ -470,7 +470,7 @@ details.syntax summary { cursor: pointer; color: var(--muted); padding: 4px 0; }
   }
 
   function parseSong(text) {
-    const song = { meta: {}, blocks: [], first: null };
+    const song = { meta: {}, blocks: [], first: null, chords: [] };
     let cur = null, off = 0;
     const ensure = () => { if (!cur) { cur = { name: null, rows: [] }; song.blocks.push(cur); } };
     for (const raw of text.split("\n")) {
@@ -494,17 +494,38 @@ details.syntax summary { cursor: pointer; color: var(--muted); padding: 4px 0; }
     for (const b of song.blocks) {
       while (b.rows.length && b.rows[b.rows.length - 1].type === "gap") b.rows.pop();
       for (const r of b.rows) {
-        if (song.first) break;
         const toks = r.type === "bars" ? r.bars.flat() : r.type === "lyric" ? r.segs.map(s => s.chord).filter(Boolean) : [];
-        for (const tk of toks) { const c = parseChord(tk.t); if (c) { song.first = c; break; } }
+        for (const tk of toks) { const c = parseChord(tk.t); if (c) song.chords.push(c); }
       }
     }
+    song.first = song.chords[0] || null;
     return song;
   }
+  // Best-fitting key for a list of chords: diatonic fit plus a bonus when the song starts or ends on the tonic
+  function detectKey(chords) {
+    if (!chords.length) return null;
+    const MAJ = [[0, "M"], [2, "m"], [4, "m"], [5, "M"], [7, "M"], [9, "m"], [11, "d"]];
+    const kind = c => /^(dim|°|m7b5|m7♭5|ø)/.test(c.q) ? "d" : isMinorQ(c.q) ? "m" : "M";
+    const fit = rel => chords.reduce((sc, c) => {
+      const deg = (c.root - rel + 12) % 12, hit = MAJ.find(([d]) => d === deg);
+      return sc + (hit ? (hit[1] === kind(c) ? 1 : 0.4) : 0);
+    }, 0);
+    const first = chords[0], last = chords[chords.length - 1];
+    let best = null;
+    for (let i = 0; i < 12; i++) for (const minor of [false, true]) {
+      const rel = minor ? (i + 3) % 12 : i;
+      let sc = fit(rel);
+      const tonic = c => c.root === i && (kind(c) === "m") === minor;
+      if (tonic(first)) sc += 1.5;
+      if (tonic(last)) sc += 2;
+      sc += chords.filter(tonic).length * 0.15;
+      if (minor) sc += chords.filter(c => c.root === (i + 7) % 12 && kind(c) === "M").length * 0.5; // V in minor
+      if (!best || sc > best.sc) best = { idx: i, minor, sc };
+    }
+    return { idx: best.idx, minor: best.minor };
+  }
   function songKey(song) {
-    const k = parseKey(song.meta.key);
-    if (k) return k;
-    return song.first ? { idx: song.first.root, minor: isMinorQ(song.first.q) } : null;
+    return parseKey(song.meta.key) || detectKey(song.chords);
   }
 
   // ---------- rendering ----------
@@ -662,6 +683,61 @@ details.syntax summary { cursor: pointer; color: var(--muted); padding: 4px 0; }
     return { text: out.join("\n"), merged, headers };
   }
 
+  // ---------- fill in the song header after a paste ----------
+  const HEAD_ORDER = ["title", "artist", "key", "tempo", "time", "capo", "feel", "tuning"];
+  const HEAD_NAME = { title: "Title", artist: "Artist", key: "Key", tempo: "Tempo", time: "Time", capo: "Capo", feel: "Feel", tuning: "Tuning" };
+  const metaKey = k => { k = k.toLowerCase(); return k === "bpm" ? "tempo" : k === "by" ? "artist" : k; };
+  const hasChords = text => text.split("\n").some(l => chordTokens(l) || /\[[^\]]+\]/.test(l) && classify(l) === "lyric" || classify(l) === "bars" && /[A-G]/.test(l));
+  function titleFromLine(l) {
+    const t = l.trim();
+    if (!t || t.length > 90 || META_RE.test(t) || chordTokens(t) || /[\[|]/.test(t) || SECTION_RE.test(t)) return null;
+    let m;
+    if ((m = t.match(/^(.+?)\s+(?:chords?|tabs?|lyrics(?: and chords)?|ukulele chords)\s+by\s+(.+)$/i))) return { title: m[1], artist: m[2] };
+    if ((m = t.match(/^(.+?)\s+[-–—]\s+(.+?)(?:\s+(?:chords?|tabs?|lyrics))?$/i))) return { title: m[1], artist: m[2] };
+    if ((m = t.match(/^(.+?)\s+(?:chords?|tabs?)$/i))) return { title: m[1], artist: "" };
+    return null;
+  }
+  // Pulls title and meta lines off the top of pasted text. Returns { vals, body }.
+  function takePastedHeader(text) {
+    const lines = text.split("\n"), vals = {};
+    let i = 0, firstSeen = false;
+    for (; i < lines.length; i++) {
+      const t = lines[i].trim();
+      if (!t) continue;
+      const m = t.match(META_RE);
+      if (m) { if (m[2].trim()) vals[metaKey(m[1])] = m[2].trim(); continue; }
+      if (!firstSeen) { firstSeen = true; const tt = titleFromLine(t); if (tt) { vals.title = tt.title.trim(); if (tt.artist) vals.artist = tt.artist.trim(); continue; } }
+      break;
+    }
+    return { vals, body: lines.slice(i).join("\n") };
+  }
+  // full = document after the paste; hadMeta = the document had header lines before; vals = values found in the paste
+  function fillHeader(full, hadMeta, vals) {
+    const lines = full.split("\n");
+    const found = {};
+    lines.forEach((l, i) => { const m = l.trim().match(META_RE); if (m) { const k = metaKey(m[1]); if (!(k in found)) found[k] = { i, v: m[2].trim() }; } });
+    const keyNow = vals.key || (found.key && found.key.v) || "";
+    if (!keyNow) { const k = detectKey(parseSong(full).chords); if (k) vals = { ...vals, key: keyName(k), _detected: true }; }
+    const changes = [];
+    // fill empty existing lines in place
+    for (const k in found) if (!found[k].v && vals[k]) {
+      lines[found[k].i] = lines[found[k].i].replace(/(:\s*).*$/, (m, a) => (a.endsWith(" ") ? a : a + " ") + vals[k]);
+      changes.push(k);
+    }
+    const add = [];
+    for (const k of HEAD_ORDER) {
+      if (k in found) continue;
+      if (vals[k]) add.push(HEAD_NAME[k] + ": " + vals[k]);
+      else if (!hadMeta && ["title", "artist", "key", "tempo", "time"].includes(k)) add.push(HEAD_NAME[k] + ": " + (k === "time" ? "4/4" : ""));
+      else continue;
+      changes.push(k);
+    }
+    if (!add.length) return { text: lines.join("\n"), changes, detected: vals._detected && changes.includes("key") ? vals.key : null };
+    let body = lines.join("\n").replace(/^\n+/, "");
+    const out = add.join("\n") + "\n" + (found.title || found.key || !body ? "" : "\n") + body;
+    return { text: out, changes, detected: vals._detected && changes.includes("key") ? vals.key : null };
+  }
+
   function setKeyLine(text, k) {
     const lines = text.split("\n");
     const i = lines.findIndex(l => /^\s*key:/i.test(l));
@@ -722,17 +798,12 @@ Am | Am | Fmaj7 | E7
 F | G | Em7 | Am
 Dm7 | E7 | Am | % ||`
   ];
-  const NEW_SONG = `Title: Untitled
-Artist:
-Key: C
-Tempo: 100
+  const NEW_SONG = `Title: 
+Artist: 
+Key: 
+Tempo: 
 Time: 4/4
 
-[Verse]
-[C]Type your lyrics [Am]here with chords in [F]brackets [G]
-
-[Chorus]
-F | G | C | Am
 `;
   const STORE = "barline.v1";
   const uid = () => Math.random().toString(36).slice(2, 10);
@@ -971,12 +1042,43 @@ F | G | C | Am
     const raw = e.clipboardData && e.clipboardData.getData("text/plain");
     if (!raw) return;
     const r = convertChordsOverLyrics(raw);
-    if (!r.merged && !r.headers) return;
+    let s = ta.selectionStart, eSel = ta.selectionEnd;
+    const prev = ta.value;
+    // a multi-line paste made while the cursor is in a header line goes below the header instead
+    if (s === eSel && /\n/.test(r.text.trim()) && META_RE.test(lineAt(s).trim())) {
+      const lines = prev.split("\n");
+      let off = 0, i = 0;
+      while (i < lines.length && (META_RE.test(lines[i].trim()) || !lines[i].trim() && lines.slice(i).some(l => META_RE.test(l.trim()))) && i < 30) { off += lines[i].length + 1; i++; }
+      const lineIdx = prev.slice(0, s).split("\n").length - 1;
+      if (lineIdx < i) { s = eSel = Math.min(off, prev.length); ta.setSelectionRange(s, s); }
+    }
+    let before = prev.slice(0, s), pad = "";
+    const after = prev.slice(eSel);
+    // keep a blank line between the header and a pasted song body
+    const prevLine = before.endsWith("\n") ? before.slice(0, -1).split("\n").pop() : "";
+    if (/\n/.test(r.text.trim()) && META_RE.test(prevLine.trim()) && !/^\s*\n/.test(r.text)) pad = "\n";
+    before += pad;
+    const hadMeta = (before + after).split("\n").some(l => META_RE.test(l.trim()));
+    let pasted = r.text, h = { changes: [] };
+    if (hasChords(pasted)) {
+      const { vals, body } = takePastedHeader(pasted);
+      // only lift header lines out of the paste when it goes near the top of the song
+      const nearTop = !before.split("\n").some(l => l.trim() && !META_RE.test(l.trim()));
+      if (nearTop) { pasted = body; h = fillHeader(before + pasted + after, hadMeta, vals); }
+      else h = fillHeader(before + pasted + after, hadMeta, {});
+    }
+    if (!r.merged && !r.headers && !h.changes.length) return;
     e.preventDefault();
-    const start = ta.selectionStart;
-    insert(r.text);
-    toast("Pasted: " + convertSummary(r), "Paste as-is", () => {
-      ta.focus(); ta.setSelectionRange(start, start + r.text.length); insert(raw.replace(/\r\n?/g, "\n"));
+    const plain = raw.replace(/\r\n?/g, "\n");
+    if (h.changes.length) { ta.focus(); ta.setSelectionRange(0, prev.length); insert(h.text); }
+    else insert(pad + pasted);
+    const parts = [];
+    if (r.merged || r.headers) parts.push(convertSummary(r));
+    if (h.changes.length) parts.push("added " + h.changes.map(k => k === "key" && h.detected ? "key " + h.detected + " (from the chords)" : HEAD_NAME[k].toLowerCase()).join(", "));
+    const msg = "Pasted: " + parts.join("; ");
+    toast(msg.charAt(0).toUpperCase() + msg.slice(1), "Paste as-is", () => {
+      ta.focus(); ta.setSelectionRange(0, ta.value.length); insert(before + plain + after);
+      ta.setSelectionRange(before.length + plain.length, before.length + plain.length);
     });
   });
   ["click", "keyup", "select"].forEach(ev => ta.addEventListener(ev, updateHint));
@@ -1063,7 +1165,7 @@ F | G | C | Am
   });
   $("newSong").addEventListener("click", () => {
     const s = addSong(NEW_SONG); openSong(s.id); closePanels(); setTab("write");
-    ta.focus(); ta.setSelectionRange(7, 15);
+    ta.focus(); ta.setSelectionRange(7, 7);
   });
   $("dupSong").addEventListener("click", () => {
     const c = cur();

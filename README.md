@@ -5,7 +5,7 @@ A quick chord chart editor that runs in the browser. Everything is in one file, 
 ## Features
 
 - **Lyrics with chords:** `[G]Lights on the [D/F#]harbor` puts each chord above its word.
-- **Paste from other chord charts:** chords written on the line above the lyrics are converted to `[bracketed]` chords automatically, and labels like `Chorus (x2)` or `Verse 1:` become sections. Use **Paste as-is** in the notice to undo, or **[C] Bracket chords** to convert text already in the editor.
+- **Paste from other chord charts:** chords written on the line above the lyrics are converted to `[bracketed]` chords automatically, and labels like `Chorus (x2)` or `Verse 1:` become sections. The song header is filled in too: title and artist from a first line like `Song chords by Artist` or `Song - Artist`, the key worked out from the chords (or taken from a pasted `Key:` line), and empty Tempo and Time lines ready to fill. Use **Paste as-is** in the notice to undo, or **[C] Bracket chords** to convert text already in the editor.
 - **Bar charts:** `C | Am | F G | C`, with repeat signs (`||: … :|| x2`), `%`, `N.C.` and beat slashes.
 - **Chord palette** for the current key, with extensions (7, maj7, sus4, add9…). Click a chord in the chart to select it, then tap a palette chord to replace it.
 - **Transpose** with the toolbar, Alt+↑/↓, or the Key menu. Switch to Nashville numbers with one click.
