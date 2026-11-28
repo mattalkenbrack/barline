@@ -1,0 +1,33 @@
+# Barline
+
+A quick chord chart editor that runs in the browser. Everything is in one file, `index.html`, with no build step.
+
+## Features
+
+- **Lyrics with chords:** `[G]Lights on the [D/F#]harbor` puts each chord above its word.
+- **Bar charts:** `C | Am | F G | C`, with repeat signs (`||: … :|| x2`), `%`, `N.C.` and beat slashes.
+- **Chord palette** for the current key, with extensions (7, maj7, sus4, add9…). Click a chord in the chart to select it, then tap a palette chord to replace it.
+- **Transpose** with the toolbar, Alt+↑/↓, or the Key menu. Switch to Nashville numbers with one click.
+- **Format panel:** fonts, chord and lyric sizes, chord colour, section label style, one or two columns, spacing, paper size.
+- **Print / PDF** via the browser's print dialog (choose "Save as PDF").
+- **Song library** saved in the browser, plus .txt download and import. Stage view for performing.
+
+## Use it
+
+Open `index.html` in a browser, or turn on GitHub Pages (Settings → Pages → Deploy from branch → `main` / root).
+
+## Chart syntax
+
+```
+Title: Harbor Lights
+Key: G
+Tempo: 92
+Time: 4/4
+
+[Verse 1]
+[G]Lights on the [D/F#]harbor, [Em7]boats coming [C]in
+
+[Chorus] x2
+||: C | G | D | Em :||
+> Drums in
+```

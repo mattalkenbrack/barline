@@ -1,0 +1,1035 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Barline</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Patrick+Hand&family=Source+Serif+4:ital,wght@0,400;0,600;1,400&display=swap">
+<style id="pageStyle">@page { size: letter; margin: 0.55in; }</style>
+<style>
+/* Layout: toolbar on top; writing desk (palette + text) on the left, live chart on the right; Songs drawer left, Format drawer right. Phone: one pane at a time. */
+:root {
+  --bg: #e9ecf0; --panel: #f6f7f9; --paper: #ffffff; --ink: #151a23; --muted: #5b6474;
+  --line: #d3d8e0; --accent: #1d5d8c; --accent-ink: #ffffff; --accent-soft: #dce8f2;
+  --red: #b8322a; --mark: #ffe164; --mark-ink: #151a23;
+  --shadow: 0 1px 2px rgba(21,26,35,.06), 0 8px 24px rgba(21,26,35,.07);
+  --f-chord: "Barlow Condensed", "Arial Narrow", "Roboto Condensed", sans-serif;
+  --f-ui: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-code: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --f-serif: "Source Serif 4", Georgia, "Times New Roman", serif;
+  --f-hand: "Patrick Hand", "Comic Sans MS", "Marker Felt", cursive;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1116; --panel: #151920; --paper: #1a1f28; --ink: #e7eaf0; --muted: #8e97a6;
+    --line: #2b323e; --accent: #72b3e2; --accent-ink: #0e1116; --accent-soft: #1d2b39;
+    --red: #ff8f80; --mark: #e8c74a; --mark-ink: #14161a;
+    --shadow: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.25);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1116; --panel: #151920; --paper: #1a1f28; --ink: #e7eaf0; --muted: #8e97a6;
+  --line: #2b323e; --accent: #72b3e2; --accent-ink: #0e1116; --accent-soft: #1d2b39;
+  --red: #ff8f80; --mark: #e8c74a; --mark-ink: #14161a;
+  --shadow: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.25);
+  color-scheme: dark;
+}
+
+html { height: 100%; box-sizing: border-box; }
+*, *::before, *::after { box-sizing: inherit; }
+body {
+  margin: 0; height: 100%; display: flex; flex-direction: column; overflow: hidden;
+  background: var(--bg); color: var(--ink); font-family: var(--f-ui); font-size: 14px;
+  padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+[hidden] { display: none !important; }
+button, select, input, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ---------- toolbar ---------- */
+.top {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding-block: 10px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  background: var(--panel); border-bottom: 1px solid var(--line);
+}
+.brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.logo { font-family: var(--f-chord); font-weight: 700; font-size: 22px; letter-spacing: .02em; display: flex; align-items: center; gap: 6px; }
+.logo i { display: inline-block; width: 3px; height: 20px; background: var(--ink); }
+.logo i + i { width: 6px; margin-left: -3px; }
+.songname { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 20ch; }
+.spacer { flex: 1; }
+.group { display: flex; align-items: center; gap: 6px; }
+.lbl { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px;
+  border-radius: 7px; border: 1px solid var(--line); background: var(--paper); cursor: pointer; white-space: nowrap; font-weight: 500;
+}
+.btn:hover { border-color: var(--muted); }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.btn.icon { width: 32px; padding: 0; font-size: 16px; }
+.btn.danger { color: var(--red); }
+.btn.danger.armed { background: var(--red); color: var(--paper); border-color: var(--red); }
+select.btn { padding-right: 8px; }
+.seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; background: var(--paper); }
+.seg button { height: 30px; padding: 0 11px; border: 0; background: none; cursor: pointer; font-weight: 500; color: var(--muted); }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.status { font-size: 12px; color: var(--muted); min-width: 4.5em; }
+.tabs { display: none; }
+
+/* ---------- workspace ---------- */
+.work { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(360px, 1fr) minmax(0, 1.3fr); }
+.desk { display: flex; flex-direction: column; min-height: 0; min-width: 0; border-right: 1px solid var(--line); background: var(--panel); }
+.palette { display: flex; flex-direction: column; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.prow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.chip {
+  display: inline-flex; flex-direction: column; align-items: center; justify-content: center; min-width: 50px;
+  padding: 5px 9px 4px; border-radius: 8px; border: 1px solid var(--line); background: var(--paper); cursor: pointer; line-height: 1;
+}
+.chip:hover { border-color: var(--accent); background: var(--accent-soft); }
+.chip b { font-family: var(--f-chord); font-weight: 600; font-size: 20px; }
+.chip b .q { font-size: .62em; vertical-align: .5em; font-weight: 500; }
+.chip b .acc { font-size: .8em; }
+.chip small { font-size: 10px; color: var(--muted); margin-top: 3px; letter-spacing: .04em; }
+.chip.extra { border-style: dashed; }
+.mods button { height: 26px; padding: 0 9px; font-size: 12px; }
+.ins .btn { height: 28px; padding: 0 10px; font-size: 13px; }
+.modehint { font-size: 12px; color: var(--muted); }
+.modehint b { color: var(--accent); font-weight: 600; }
+
+.editor { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 12px 16px 0; gap: 8px; }
+textarea#src {
+  flex: 1; min-height: 160px; width: 100%; resize: none; padding: 14px 16px; border-radius: 10px;
+  border: 1px solid var(--line); background: var(--paper); color: var(--ink);
+  font-family: var(--f-code); font-size: 14px; line-height: 1.7; tab-size: 4;
+}
+textarea#src:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+details.syntax { padding-bottom: 12px; font-size: 13px; }
+details.syntax summary { cursor: pointer; color: var(--muted); padding: 4px 0; }
+.cheat { display: grid; grid-template-columns: auto 1fr; gap: 5px 14px; padding: 8px 0 0; align-items: baseline; }
+.cheat code { font-family: var(--f-code); font-size: 12px; background: var(--paper); border: 1px solid var(--line); padding: 1px 6px; border-radius: 5px; white-space: nowrap; }
+.cheat span { color: var(--muted); min-width: 0; }
+
+.stagearea { min-width: 0; min-height: 0; overflow: auto; padding: 24px; }
+
+/* ---------- the chart (format vars: --sz --cs --ls --sp --cf --lf --cc --grid) ---------- */
+.sheet {
+  --sz: 1; --cs: 1; --ls: 1; --sp: 1; --cf: var(--f-chord); --lf: var(--f-ui); --cc: var(--ink);
+  max-width: 880px; margin: 0 auto; background: var(--paper); border-radius: 4px; box-shadow: var(--shadow);
+  padding: 2.2em 2.4em 2.6em; font-size: calc(var(--sz) * 16px); color: var(--ink);
+}
+.ch-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: .4em 1.4em; padding-bottom: .7em; margin-bottom: calc(1.1em * var(--sp)); border-bottom: 3px solid var(--ink); }
+.align-center .ch-head { flex-direction: column; align-items: center; text-align: center; }
+.align-center .ch-meta { justify-content: center; }
+.ch-title { font-family: var(--f-chord); font-weight: 700; font-size: 2.3em; line-height: 1; margin: 0; text-wrap: balance; }
+.ch-artist { font-size: .9em; color: var(--muted); margin-top: .35em; }
+.ch-meta { display: flex; flex-wrap: wrap; gap: .3em .9em; font-size: .85em; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ch-meta b { color: var(--ink); font-weight: 600; }
+.meta-hide .ch-meta { display: none; }
+.cols-2 .body { columns: 2; column-gap: 2.6em; column-rule: 1px solid var(--line); }
+.sec { margin-top: calc(1.3em * var(--sp)); break-inside: avoid; }
+.body > .sec:first-child { margin-top: 0; }
+.sec-h { display: flex; align-items: center; flex-wrap: wrap; gap: .6em; margin-bottom: calc(.55em * var(--sp)); break-after: avoid; }
+.mark { font-family: var(--f-chord); font-weight: 700; font-size: 1.05em; text-transform: uppercase; letter-spacing: .07em; line-height: 1.3; }
+.sec-box .mark { background: var(--mark); color: var(--mark-ink); border: 2px solid var(--ink); padding: .08em .5em; }
+.sec-rule .sec-h { border-bottom: 1.5px solid var(--ink); padding-bottom: .15em; }
+.sec-rule .mark { font-size: 1.1em; }
+.sec-plain .mark { text-transform: none; letter-spacing: 0; font-size: 1.15em; }
+.sec-x { font-family: var(--f-chord); font-weight: 600; font-size: 1.1em; }
+.sec-note, .note { font-style: italic; color: var(--muted); font-size: .9em; }
+.note { margin: .2em 0 calc(.4em * var(--sp)); }
+.gap { height: calc(.8em * var(--sp)); }
+
+.line { display: grid; grid-template-columns: minmax(0, 1fr) 2.6em; align-items: center; margin-bottom: calc(.45em * var(--sp)); }
+.row { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); }
+.bar {
+  position: relative; min-width: 0; min-height: calc(2.5em * var(--cs)); display: flex; flex-wrap: wrap; align-items: center;
+  justify-content: space-around; gap: 0 .35em; padding: .1em .45em; border-left: 2px solid var(--ink);
+}
+.bar.last { border-right: 2px solid var(--ink); }
+.bar.rs { border-left: 6px double var(--ink); padding-left: .9em; }
+.bar.re, .bar.dbl { border-right: 6px double var(--ink); }
+.bar.re { padding-right: .9em; }
+.bar.rs::before, .bar.re::after { content: ""; position: absolute; top: calc(50% - .32em); width: .2em; height: .2em; border-radius: 50%; background: var(--ink); box-shadow: 0 .44em 0 var(--ink); }
+.bar.rs::before { left: .3em; }
+.bar.re::after { right: .3em; }
+.rowx { font-family: var(--f-chord); font-weight: 600; font-size: 1.1em; text-align: right; }
+
+.chord { font-family: var(--cf); font-weight: 600; line-height: 1.1; white-space: nowrap; color: var(--cc); }
+.bar .chord { font-size: calc(1.55em * var(--cs)); }
+.chord .acc { font-size: .8em; margin-left: .02em; }
+.chord .q { font-size: .62em; vertical-align: .55em; margin-left: .04em; font-weight: 500; }
+.chord .b { font-size: .78em; font-weight: 500; opacity: .75; }
+.sim { font-family: var(--f-chord); font-weight: 600; font-size: calc(1.6em * var(--cs)); color: var(--muted); }
+.slash { font-family: var(--f-chord); font-size: calc(1.5em * var(--cs)); color: var(--muted); }
+.nc { font-family: var(--cf); font-weight: 600; font-size: calc(1.1em * var(--cs)); letter-spacing: .04em; color: var(--cc); }
+.txt { font-size: .85em; font-style: italic; color: var(--muted); }
+
+.lyr { margin-bottom: calc(.35em * var(--sp)); line-height: 1.2; }
+.lseg { display: inline-flex; flex-direction: column; vertical-align: bottom; }
+.lseg .c { font-size: calc(1.15em * var(--cs)); min-height: 1.25em; padding-right: .4em; line-height: 1.2; }
+.lseg .c:empty { padding-right: 0; }
+.lseg .c .chord, .lseg .c .nc { font-size: 1em; }
+.w { font-family: var(--lf); font-size: calc(1.08em * var(--ls)); white-space: pre; line-height: 1.35; min-height: 1.35em; }
+.lyr.plain .w { white-space: pre-wrap; }
+
+#chart [data-pos] { cursor: pointer; border-radius: 3px; }
+#chart [data-pos]:hover { background: var(--accent-soft); box-shadow: 0 0 0 2px var(--accent-soft); }
+.empty { color: var(--muted); text-align: center; padding: 3em 1em; }
+
+/* ---------- drawers ---------- */
+.scrim { position: fixed; inset: 0; background: rgba(10,12,16,.35); z-index: 20; }
+.drawer {
+  position: fixed; top: 0; bottom: 0; z-index: 21; width: min(340px, 90vw); overflow: auto;
+  background: var(--panel); box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 12px;
+  padding-top: calc(16px + env(safe-area-inset-top, 0px)); padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+}
+.drawer.left { left: 0; border-right: 1px solid var(--line); padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: 16px; }
+.drawer.right { right: 0; border-left: 1px solid var(--line); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-left: 16px; }
+.drawer h2 { font-family: var(--f-chord); font-size: 22px; margin: 0; }
+.dhead { display: flex; justify-content: space-between; align-items: center; }
+#filter { height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--paper); width: 100%; }
+.songs { flex: 1; min-height: 120px; overflow: auto; display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.songs button { width: 100%; text-align: left; padding: 9px 11px; border-radius: 8px; border: 1px solid transparent; background: none; cursor: pointer; display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 2px 10px; }
+.songs button:hover { background: var(--paper); border-color: var(--line); }
+.songs button[aria-current="true"] { background: var(--paper); border-color: var(--accent); }
+.songs .t { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.songs .k { font-family: var(--f-chord); font-weight: 600; font-size: 16px; grid-row: span 2; align-self: center; }
+.songs .a { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dfoot { display: flex; gap: 8px; flex-wrap: wrap; }
+.dnote { font-size: 12px; color: var(--muted); margin: 0; }
+.fgroup { display: flex; flex-direction: column; gap: 6px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.fgroup:last-of-type { border-bottom: 0; }
+.fgroup .seg button { height: 28px; font-size: 13px; padding: 0 10px; }
+.frange { display: flex; align-items: center; gap: 10px; }
+.frange input { flex: 1; accent-color: var(--accent); }
+.frange output { font-variant-numeric: tabular-nums; font-size: 12px; color: var(--muted); width: 3.2em; text-align: right; }
+
+/* ---------- stage view ---------- */
+.stage {
+  position: fixed; inset: 0; z-index: 30; background: var(--paper); overflow: auto;
+  padding: calc(20px + env(safe-area-inset-top, 0px)) max(20px, env(safe-area-inset-right, 0px)) calc(40px + env(safe-area-inset-bottom, 0px)) max(20px, env(safe-area-inset-left, 0px));
+}
+.stage .sheet { box-shadow: none; max-width: 1300px; padding: 0; }
+.stagebar { position: fixed; top: calc(12px + env(safe-area-inset-top, 0px)); right: max(12px, env(safe-area-inset-right, 0px)); display: flex; gap: 6px; z-index: 31; }
+.toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(20px + env(safe-area-inset-bottom, 0px)); background: var(--ink); color: var(--paper); padding: 9px 16px; border-radius: 8px; z-index: 40; font-weight: 500; }
+
+@media (max-width: 900px) {
+  .work { grid-template-columns: minmax(0, 1fr); }
+  .tabs { display: inline-flex; }
+  body.tab-write .stagearea { display: none; }
+  body.tab-chart .desk { display: none; }
+  .desk { border-right: 0; }
+  .stagearea { padding: 14px max(16px, env(safe-area-inset-right, 0px)) 24px max(16px, env(safe-area-inset-left, 0px)); }
+  .sheet { padding: 1.4em 1.2em 1.8em; }
+  .songname, .status { display: none; }
+  .cols-2 .body { columns: 1; }
+}
+@media (max-width: 560px) { .lbl.opt { display: none; } }
+@media (prefers-reduced-motion: no-preference) {
+  .drawer.left { animation: slideL .18s ease-out; }
+  .drawer.right { animation: slideR .18s ease-out; }
+  @keyframes slideL { from { transform: translateX(-16px); opacity: .6; } }
+  @keyframes slideR { from { transform: translateX(16px); opacity: .6; } }
+}
+
+/* ---------- print ---------- */
+@media print {
+  :root:not(#print) {
+    --paper: #fff; --ink: #000; --muted: #444; --line: #bbb; --accent: #1d5d8c; --accent-soft: transparent;
+    --red: #b8322a; --mark: #ffe164; --mark-ink: #000; color-scheme: light;
+  }
+  html, body { height: auto; overflow: visible; background: #fff; padding: 0; display: block; }
+  .top, .desk, .drawer, .scrim, .stage, .toast { display: none !important; }
+  .work { display: block; }
+  .stagearea { display: block !important; padding: 0; overflow: visible; }
+  .sheet { box-shadow: none; max-width: none; padding: 0; margin: 0; border-radius: 0; }
+  .cols-2 .body { columns: 2; }
+  #chart [data-pos]:hover { background: none; box-shadow: none; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .line, .lyr { break-inside: avoid; }
+}
+</style>
+</head>
+<body class="tab-write">
+
+<header class="top">
+  <div class="brand">
+    <button class="btn" id="openSongs" aria-label="Open song library">☰ Songs</button>
+    <span class="logo" aria-hidden="true"><i></i><i></i>Barline</span>
+    <span class="songname" id="songname"></span>
+  </div>
+  <div class="seg tabs" role="group" aria-label="View">
+    <button id="tabWrite" aria-pressed="true">Write</button>
+    <button id="tabChart" aria-pressed="false">Chart</button>
+  </div>
+  <div class="spacer"></div>
+  <div class="group">
+    <label class="lbl opt" for="keySel">Key</label>
+    <select class="btn" id="keySel" title="Same major/minor: transposes the song. Other mode: relabels the key only."></select>
+  </div>
+  <div class="group" role="group" aria-label="Transpose">
+    <span class="lbl opt">Transpose</span>
+    <button class="btn icon" id="down" title="Down a semitone (Alt+↓)" aria-label="Transpose down a semitone">−</button>
+    <button class="btn icon" id="up" title="Up a semitone (Alt+↑)" aria-label="Transpose up a semitone">+</button>
+  </div>
+  <div class="seg" role="group" aria-label="Chord display">
+    <button id="modeNames" aria-pressed="true">Chords</button>
+    <button id="modeNums" aria-pressed="false" title="Nashville numbers relative to the key">1 4 5</button>
+  </div>
+  <button class="btn" id="openFmt">Format</button>
+  <button class="btn" id="printBtn" title="Print, or choose Save as PDF in the print dialog">Print / PDF</button>
+  <button class="btn primary" id="stageBtn">Stage view</button>
+  <span class="status" id="status" aria-live="polite"></span>
+</header>
+
+<main class="work">
+  <section class="desk" aria-label="Write">
+    <div class="palette">
+      <div class="prow" id="chips" aria-label="Chords in this key"></div>
+      <div class="prow">
+        <span class="lbl">Next chord</span>
+        <div class="seg mods" id="mods" role="group" aria-label="Chord extension for the next chord"></div>
+      </div>
+      <div class="prow ins">
+        <button class="btn" id="insBar" title="Also: Tab key">| Bar</button>
+        <button class="btn" id="insLine">↵ Line</button>
+        <button class="btn" id="insRep" title="Repeat previous bar">% Repeat</button>
+        <select class="btn" id="insSec" aria-label="Insert section">
+          <option value="">+ Section</option>
+          <option>Intro</option><option>Verse</option><option>Pre-Chorus</option><option>Chorus</option>
+          <option>Bridge</option><option>Solo</option><option>Interlude</option><option>Outro</option>
+        </select>
+      </div>
+      <div class="modehint" id="modehint"></div>
+    </div>
+    <div class="editor">
+      <textarea id="src" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Chart text"></textarea>
+      <details class="syntax">
+        <summary>How to write a chart</summary>
+        <div class="cheat">
+          <code>[G]Lights on the [D]harbor</code><span>Lyrics: put chords in brackets right where they change.</span>
+          <code>C | Am | F G | C</code><span>Bar line: four bars. Two chords in one bar split it.</span>
+          <code>C Am F G</code><span>Chords only, no pipes: one chord per bar.</span>
+          <code>[Chorus] x2</code><span>Section label with a repeat count or a note.</span>
+          <code>||: C | G :|| x3</code><span>Repeat signs and a repeat count.</span>
+          <code>%</code><span>Repeat the previous bar. <code>/</code> is a beat slash, <code>N.C.</code> no chord.</span>
+          <code>D/F#</code><span>Slash chord (bass note).</span>
+          <code>&gt; Drums in</code><span>Cue note.</span>
+          <code>Key: G</code><span>Also Title, Artist, Tempo, Time, Capo, Feel.</span>
+          <code>Click a chord</code><span>in the chart to select it here, then tap a chord above to replace it.</span>
+          <code>Tab</code><span>Inserts a bar line. Esc then Tab leaves the editor.</span>
+        </div>
+      </details>
+    </div>
+  </section>
+  <section class="stagearea" aria-label="Chart preview">
+    <article class="sheet" id="chart"></article>
+  </section>
+</main>
+
+<div class="scrim" id="scrim" hidden></div>
+
+<aside class="drawer left" id="drawer" hidden aria-label="Song library">
+  <div class="dhead"><h2>Songs</h2><button class="btn icon" id="closeSongs" aria-label="Close library">×</button></div>
+  <button class="btn primary" id="newSong">+ New song</button>
+  <input id="filter" type="search" placeholder="Find a song or lyric" aria-label="Find a song">
+  <ul class="songs" id="songList"></ul>
+  <div class="dfoot">
+    <button class="btn" id="dupSong">Duplicate</button>
+    <button class="btn danger" id="delSong">Delete</button>
+  </div>
+  <div class="dfoot">
+    <button class="btn" id="copy">Copy text</button>
+    <button class="btn" id="dlSong">Download .txt</button>
+    <button class="btn" id="importBtn">Import…</button>
+    <input type="file" id="importFile" accept=".txt,.cho,.chopro,.chordpro,text/plain" multiple hidden>
+  </div>
+  <p class="dnote">Songs are saved in this browser. Download a .txt to back one up or move it to another device.</p>
+</aside>
+
+<aside class="drawer right" id="fmt" hidden aria-label="Format">
+  <div class="dhead"><h2>Format</h2><button class="btn icon" id="closeFmt" aria-label="Close format panel">×</button></div>
+  <div id="fmtControls"></div>
+  <div class="dfoot">
+    <button class="btn" id="fmtDefault">Use for new songs</button>
+    <button class="btn" id="fmtReset">Reset</button>
+  </div>
+  <p class="dnote">Formatting is saved with each song.</p>
+</aside>
+
+<div class="stage" id="stage" hidden>
+  <div class="stagebar">
+    <button class="btn icon" id="stDown" aria-label="Smaller">A−</button>
+    <button class="btn icon" id="stUp" aria-label="Larger">A+</button>
+    <button class="btn" id="stClose">Close</button>
+  </div>
+  <article class="sheet" id="stageChart"></article>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+(() => {
+  // ---------- music theory ----------
+  const NOTE = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+  const SH = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
+  const FL = ["C","Db","D","Eb","E","F","Gb","G","Ab","A","Bb","B"];
+  const DEG = ["1","b2","2","b3","3","4","b5","5","b6","6","b7","7"];
+  const CHORD_RE = /^([A-G])([#b♯♭]?)((?:maj|min|dim|aug|sus|add|alt|m|M|[0-9]|[#b♯♭+°øΔ()\-,])*)(?:\/([A-G])([#b♯♭]?))?$/;
+  const META_RE = /^(title|artist|by|key|tempo|bpm|time|capo|feel):\s*(.*)$/i;
+  const NC_RE = /^n\.?c\.?$/i;
+
+  const idx = (l, a) => (NOTE[l] + (a === "#" || a === "♯" ? 1 : a === "b" || a === "♭" ? -1 : 0) + 12) % 12;
+  const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+  function parseChord(tok) {
+    const m = tok.match(CHORD_RE);
+    if (!m) return null;
+    return { root: idx(m[1], m[2]), rootName: m[1] + (m[2] || ""), q: m[3],
+      bass: m[4] ? idx(m[4], m[5]) : null, bassName: m[4] ? m[4] + (m[5] || "") : null };
+  }
+  function parseKey(s) {
+    const m = (s || "").trim().match(/^([A-G])([#b♯♭]?)\s*(m(?!aj)|min|minor)?/);
+    return m ? { idx: idx(m[1], m[2]), minor: !!m[3] } : null;
+  }
+  function useFlats(k) {
+    if (!k) return false;
+    const rel = k.minor ? (k.idx + 3) % 12 : k.idx;
+    return [5, 10, 3, 8, 1].includes(rel) || (k.minor && rel === 6);
+  }
+  const keyName = k => (useFlats(k) ? FL : SH)[k.idx] + (k.minor ? "m" : "");
+  const isMinorQ = q => /^m(?!aj)|^min/.test(q);
+  const chordish = t => !!parseChord(t) || t === "%" || t === "/" || NC_RE.test(t) || /^x\d+$/i.test(t) || /^[|:]+$/.test(t);
+
+  // ---------- line classification ----------
+  function classify(raw) {
+    const t = raw.trim();
+    if (!t) return "blank";
+    if (META_RE.test(t)) return "meta";
+    const sm = t.match(/^\[([^\]]+)\](.*)$/);
+    if (sm && !parseChord(sm[1].trim()) && !NC_RE.test(sm[1].trim()) && !/\[/.test(sm[2])) return "section";
+    if (t.startsWith(">")) return "note";
+    if (/\[[^\]]*\]/.test(t)) return "lyric";
+    if (t.includes("|")) return "bars";
+    return t.split(/\s+/).every(chordish) ? "bars" : "lyric";
+  }
+
+  // ---------- parsing ----------
+  function parseBarLine(raw, off) {
+    const line = raw.trim();
+    let s = line, count = null, rs = false, re = false, dbl = false;
+    const m = s.match(/\s+x\s*(\d+)$/i);
+    if (m) { count = +m[1]; s = s.slice(0, m.index).trim(); }
+    if (s.startsWith("||:")) { rs = true; s = s.slice(3).trim(); }
+    if (s.endsWith(":||")) { re = true; s = s.slice(0, -3).trim(); }
+    else if (s.endsWith("||")) { dbl = true; s = s.slice(0, -2).trim(); }
+    let bars;
+    if (line.includes("|")) {
+      s = s.replace(/^\|+|\|+$/g, "");
+      bars = s.split("|").map(b => b.trim().split(/\s+/).filter(Boolean));
+    } else {
+      bars = s.split(/\s+/).filter(Boolean).map(t => [t]);
+    }
+    if (!bars.length) bars = [[]];
+    // map tokens back to source offsets so chart clicks can select them
+    const found = [...raw.matchAll(/[^\s|:]+/g)];
+    let fi = 0;
+    bars = bars.map(bar => bar.map(t => {
+      while (fi < found.length && found[fi][0] !== t) fi++;
+      const pos = fi < found.length ? off + found[fi].index : null;
+      fi++;
+      return { t, pos };
+    }));
+    return { type: "bars", bars, count, rs, re, dbl };
+  }
+  function parseLyricLine(raw, off) {
+    const segs = [];
+    let last = 0, chord = null;
+    const pushText = text => {
+      const words = text.match(/\S*\s*/g).filter(Boolean);
+      if (!words.length) { if (chord) segs.push({ chord, text: "" }); chord = null; return; }
+      words.forEach((w, i) => segs.push({ chord: i === 0 ? chord : null, text: w }));
+      chord = null;
+    };
+    const lead = raw.match(/^\s*/)[0].length;
+    for (const m of raw.matchAll(/\[([^\]]*)\]/g)) {
+      const text = raw.slice(Math.max(last, lead), m.index);
+      if (text || chord) pushText(text);
+      chord = { t: m[1].trim(), pos: off + m.index + 1 + (m[1].length - m[1].trimStart().length) };
+      last = m.index + m[0].length;
+    }
+    const tail = raw.slice(Math.max(last, lead)).replace(/\s+$/, "");
+    if (tail || chord) pushText(tail);
+    return { type: "lyric", segs, plain: !segs.some(s => s.chord) };
+  }
+
+  function parseSong(text) {
+    const song = { meta: {}, blocks: [], first: null };
+    let cur = null, off = 0;
+    const ensure = () => { if (!cur) { cur = { name: null, rows: [] }; song.blocks.push(cur); } };
+    for (const raw of text.split("\n")) {
+      const t = raw.trim(), type = classify(raw);
+      let m;
+      if (type === "blank") { if (cur && cur.rows.length) cur.rows.push({ type: "gap" }); }
+      else if (type === "meta") {
+        m = t.match(META_RE);
+        let k = m[1].toLowerCase(); if (k === "bpm") k = "tempo"; if (k === "by") k = "artist";
+        song.meta[k] = m[2].trim();
+      } else if (type === "section") {
+        m = t.match(/^\[([^\]]+)\]\s*(.*)$/);
+        const rest = m[2].trim(), xm = rest.match(/^x\s*(\d+)\s*(.*)$/i);
+        cur = { name: m[1].trim(), count: xm ? +xm[1] : null, note: xm ? xm[2] : rest, rows: [] };
+        song.blocks.push(cur);
+      } else if (type === "note") { ensure(); cur.rows.push({ type: "note", text: t.slice(1).trim() }); }
+      else if (type === "bars") { ensure(); cur.rows.push(parseBarLine(raw, off)); }
+      else { ensure(); cur.rows.push(parseLyricLine(raw, off)); }
+      off += raw.length + 1;
+    }
+    for (const b of song.blocks) {
+      while (b.rows.length && b.rows[b.rows.length - 1].type === "gap") b.rows.pop();
+      for (const r of b.rows) {
+        if (song.first) break;
+        const toks = r.type === "bars" ? r.bars.flat() : r.type === "lyric" ? r.segs.map(s => s.chord).filter(Boolean) : [];
+        for (const tk of toks) { const c = parseChord(tk.t); if (c) { song.first = c; break; } }
+      }
+    }
+    return song;
+  }
+  function songKey(song) {
+    const k = parseKey(song.meta.key);
+    if (k) return k;
+    return song.first ? { idx: song.first.root, minor: isMinorQ(song.first.q) } : null;
+  }
+
+  // ---------- rendering ----------
+  const accHTML = a => a === "#" || a === "♯" ? '<span class="acc">♯</span>' : a === "b" || a === "♭" ? '<span class="acc">♭</span>' : "";
+  const nameHTML = n => esc(n[0]) + accHTML(n.slice(1));
+  function numHTML(semi, key) {
+    const d = DEG[(semi - key.idx + 12) % 12];
+    return d.length > 1 ? accHTML(d[0]) + d.slice(1) : d;
+  }
+  const prettyQ = q => esc(q).replace(/m7b5|m7♭5/, "ø7").replace(/dim7/, "°7").replace(/dim/, "°").replace(/#(?=\d)/g, "♯").replace(/b(?=\d)/g, "♭");
+  function tokHTML(tk, nash, key) {
+    const tok = tk.t, at = tk.pos != null ? ` data-pos="${tk.pos}" data-len="${tok.length}"` : "";
+    if (tok === "%") return '<span class="sim" title="Repeat previous bar">%</span>';
+    if (tok === "/") return '<span class="slash">/</span>';
+    if (NC_RE.test(tok)) return `<span class="nc"${at}>N.C.</span>`;
+    const c = parseChord(tok);
+    if (!c) return `<span class="txt"${at}>${esc(tok)}</span>`;
+    const num = nash && key;
+    const root = num ? numHTML(c.root, key) : nameHTML(c.rootName);
+    const bass = c.bass == null ? "" : `<span class="b">/${num ? numHTML(c.bass, key) : nameHTML(c.bassName)}</span>`;
+    return `<span class="chord"${at}>${root}${c.q ? `<span class="q">${prettyQ(c.q)}</span>` : ""}${bass}</span>`;
+  }
+
+  function chartHTML(text, nash, fmt) {
+    const song = parseSong(text), key = songKey(song), M = song.meta;
+    const meta = [];
+    if (key) meta.push(`Key <b>${nameHTML(keyName(key).replace(/m$/, ""))}${key.minor ? "m" : ""}</b>`);
+    if (M.tempo) meta.push(`♩ = <b>${esc(M.tempo)}</b>`);
+    if (M.time) meta.push(`<b>${esc(M.time)}</b>`);
+    if (M.capo) meta.push(`Capo <b>${esc(M.capo)}</b>`);
+    if (M.feel) meta.push(esc(M.feel));
+    let h = `<header class="ch-head"><div><h1 class="ch-title">${esc(M.title || "Untitled")}</h1>${M.artist ? `<div class="ch-artist">${esc(M.artist)}</div>` : ""}</div><div class="ch-meta">${meta.map(x => `<span>${x}</span>`).join("")}</div></header>`;
+    if (!song.blocks.length) return h + '<p class="empty">Type chords on the left, like <b>C | Am | F | G</b>, or lyrics with chords in brackets, like <b>[C]Here we [G]go</b>.</p>';
+    const grid = +fmt.grid || 4;
+    h += '<div class="body">';
+    for (const b of song.blocks) {
+      h += '<section class="sec">';
+      if (b.name) h += `<div class="sec-h"><span class="mark">${esc(b.name)}</span>${b.count ? `<span class="sec-x">×${b.count}</span>` : ""}${b.note ? `<span class="sec-note">${esc(b.note)}</span>` : ""}</div>`;
+      for (const r of b.rows) {
+        if (r.type === "gap") { h += '<div class="gap"></div>'; continue; }
+        if (r.type === "note") { h += `<p class="note">${esc(r.text)}</p>`; continue; }
+        if (r.type === "lyric") {
+          if (r.plain) { h += `<div class="lyr plain"><span class="w">${esc(r.segs.map(s => s.text).join(""))}</span></div>`; continue; }
+          h += '<div class="lyr">' + r.segs.map(s => `<span class="lseg"><span class="c">${s.chord ? tokHTML(s.chord, nash, key) : ""}</span><span class="w">${esc(s.text)}</span></span>`).join("") + "</div>";
+          continue;
+        }
+        const n = Math.max(grid, r.bars.length);
+        h += `<div class="line"><div class="row" style="--n:${n}">`;
+        r.bars.forEach((bar, i) => {
+          const last = i === r.bars.length - 1;
+          const cls = ["bar", i === 0 && r.rs ? "rs" : "", last ? "last" : "", last && r.re ? "re" : "", last && r.dbl ? "dbl" : ""].filter(Boolean).join(" ");
+          h += `<div class="${cls}">${bar.map(t => tokHTML(t, nash, key)).join("")}</div>`;
+        });
+        h += `</div><span class="rowx">${r.count ? "×" + r.count : ""}</span></div>`;
+      }
+      h += "</section>";
+    }
+    return h + "</div>";
+  }
+
+  // ---------- format ----------
+  const DEFAULT_FMT = { size: 1, chordSize: 1, lyricSize: 1, chordFont: "barlow", lyricFont: "sans", chordColor: "ink", section: "box", columns: "1", spacing: "1", grid: "4", align: "left", meta: "show", paper: "letter" };
+  const FONT = { barlow: "var(--f-chord)", sans: "var(--f-ui)", serif: "var(--f-serif)", mono: "var(--f-code)", hand: "var(--f-hand)" };
+  const COLOR = { ink: "var(--ink)", blue: "var(--accent)", red: "var(--red)" };
+  const FMT_SPEC = [
+    { k: "size", label: "Overall size", range: [0.7, 1.6, 0.05] },
+    { k: "chordSize", label: "Chord size", range: [0.7, 1.7, 0.05] },
+    { k: "lyricSize", label: "Lyric size", range: [0.7, 1.7, 0.05] },
+    { k: "chordFont", label: "Chord font", opts: [["barlow", "Condensed"], ["sans", "Sans"], ["serif", "Serif"], ["mono", "Mono"], ["hand", "Hand"]] },
+    { k: "lyricFont", label: "Lyric font", opts: [["sans", "Sans"], ["serif", "Serif"], ["mono", "Mono"], ["hand", "Hand"]] },
+    { k: "chordColor", label: "Chord color", opts: [["ink", "Black"], ["blue", "Blue"], ["red", "Red"]] },
+    { k: "section", label: "Section labels", opts: [["box", "Highlight"], ["rule", "Rule"], ["plain", "Plain"]] },
+    { k: "columns", label: "Columns", opts: [["1", "One"], ["2", "Two"]] },
+    { k: "spacing", label: "Spacing", opts: [["0.6", "Tight"], ["1", "Normal"], ["1.5", "Airy"]] },
+    { k: "grid", label: "Bars per row", opts: [["4", "4"], ["8", "8"]] },
+    { k: "align", label: "Title", opts: [["left", "Left"], ["center", "Centered"]] },
+    { k: "meta", label: "Key and tempo line", opts: [["show", "Show"], ["hide", "Hide"]] },
+    { k: "paper", label: "Paper size", opts: [["letter", "Letter"], ["a4", "A4"]] },
+  ];
+  function applyFmt(el, f, scaleMul = 1) {
+    const s = el.style;
+    s.setProperty("--sz", f.size * scaleMul); s.setProperty("--cs", f.chordSize); s.setProperty("--ls", f.lyricSize);
+    s.setProperty("--sp", f.spacing); s.setProperty("--cf", FONT[f.chordFont]); s.setProperty("--lf", FONT[f.lyricFont]);
+    s.setProperty("--cc", COLOR[f.chordColor]);
+    el.className = `sheet sec-${f.section} cols-${f.columns} align-${f.align} meta-${f.meta}`;
+  }
+
+  // ---------- text transforms ----------
+  function transposeText(text, semis) {
+    const key = songKey(parseSong(text));
+    const nk = key ? { idx: (key.idx + semis + 120) % 12, minor: key.minor } : null;
+    const names = (nk ? useFlats(nk) : semis < 0) ? FL : SH;
+    const sh = n => names[(n + semis + 120) % 12];
+    const tc = tok => { const c = parseChord(tok); return c ? sh(c.root) + c.q + (c.bass != null ? "/" + sh(c.bass) : "") : tok; };
+    return text.split("\n").map(raw => {
+      const type = classify(raw);
+      if (type === "meta" && /^\s*key:/i.test(raw)) return nk ? raw.replace(/(:\s*).*$/, "$1" + keyName(nk)) : raw;
+      if (type === "lyric") return raw.replace(/\[([^\]]*)\]/g, (m, c) => "[" + c.replace(/\S+/, tc) + "]");
+      if (type === "bars") return raw.split(/(\s+|[|:])/).map(tc).join("");
+      return raw;
+    }).join("\n");
+  }
+  function setKeyLine(text, k) {
+    const lines = text.split("\n");
+    const i = lines.findIndex(l => /^\s*key:/i.test(l));
+    if (i >= 0) { lines[i] = lines[i].replace(/(:\s*).*$/, "$1" + keyName(k)); return lines.join("\n"); }
+    lines.splice(lines.findIndex(l => /^\s*title:/i.test(l)) + 1, 0, "Key: " + keyName(k));
+    return lines.join("\n");
+  }
+
+  // ---------- storage ----------
+  const SAMPLES = [
+`Title: Harbor Lights
+Artist: Example song
+Key: G
+Tempo: 92
+Time: 4/4
+Feel: Straight eighths
+
+[Intro]
+G | D/F# | Em7 | Cadd9
+
+[Verse 1]
+[G]Lights on the [D/F#]harbor, [Em7]boats coming [C]in
+[G]Salt on the [D]window, the [C]tide on my skin
+> Drums enter on the second line
+
+[Pre-Chorus]
+[Am7]Every night I [Bm7]tell myself
+[C]This is where I [Dsus4]stay [D]
+
+[Chorus]
+[C]Hold on, hold [G]on to the [D]light that you [Em]know
+[C]Every road [G]bends back to [D]home [G]
+
+[Instrumental]
+||: C | G | D | Em :|| x2
+
+[Bridge] half-time feel
+Em | Bm | C | G/B
+Am7 | Bm7 | Csus2 | D7
+N.C. | / / / / | D | D
+
+[Outro]
+G | D/F# | Em7 | Cadd9 ||`,
+`Title: Slow Burn
+Artist: Example song
+Key: Am
+Tempo: 68
+Time: 6/8
+
+[Intro]
+Am | Am | Fmaj7 | E7
+
+[Verse]
+[Am]Ashes on the [G]table where the [Fmaj7]letters used to [E7]lie
+[Am]I keep the porch light [G]on but I [Dm7]don't remember [E7sus4]why [E7]
+
+[Chorus] x2
+F | G | Em7 | Am
+Dm7 | E7 | Am | % ||`
+  ];
+  const NEW_SONG = `Title: Untitled
+Artist:
+Key: C
+Tempo: 100
+Time: 4/4
+
+[Verse]
+[C]Type your lyrics [Am]here with chords in [F]brackets [G]
+
+[Chorus]
+F | G | C | Am
+`;
+  const STORE = "barline.v1";
+  const uid = () => Math.random().toString(36).slice(2, 10);
+  let state = { songs: [], current: null, nash: false, defaultFmt: { ...DEFAULT_FMT } };
+  let storageOk = true;
+  function load() {
+    try {
+      const s = JSON.parse(localStorage.getItem(STORE) || "null");
+      if (s && Array.isArray(s.songs) && s.songs.length) state = Object.assign(state, s);
+    } catch (e) { storageOk = false; }
+    if (!state.songs.length) {
+      const now = Date.now();
+      state.songs = SAMPLES.map((text, i) => ({ id: uid(), text, updated: now - i, fmt: { ...DEFAULT_FMT } }));
+      state.current = state.songs[0].id;
+    }
+    if (!state.songs.find(s => s.id === state.current)) state.current = state.songs[0].id;
+  }
+  let saveT;
+  function save() {
+    clearTimeout(saveT);
+    statusEl.textContent = "Saving…";
+    saveT = setTimeout(() => {
+      try { localStorage.setItem(STORE, JSON.stringify(state)); statusEl.textContent = "Saved"; }
+      catch (e) { storageOk = false; statusEl.textContent = "Not saved"; statusEl.title = "This browser blocked storage. Download a .txt to keep your work."; }
+    }, 350);
+  }
+  const cur = () => state.songs.find(s => s.id === state.current);
+  const fmtOf = s => ({ ...DEFAULT_FMT, ...(s && s.fmt) });
+
+  // ---------- DOM ----------
+  const $ = id => document.getElementById(id);
+  const ta = $("src"), chart = $("chart"), statusEl = $("status");
+  let mod = "";
+  const MODS = [["", "Triad"], ["7", "7"], ["maj7", "maj7"], ["sus4", "sus4"], ["sus2", "sus2"], ["add9", "add9"], ["6", "6"], ["9", "9"]];
+
+  function render() {
+    const text = ta.value, f = fmtOf(cur());
+    chart.innerHTML = chartHTML(text, state.nash, f);
+    applyFmt(chart, f);
+    $("pageStyle").textContent = `@page { size: ${f.paper === "a4" ? "A4" : "letter"}; margin: ${f.paper === "a4" ? "14mm" : "0.55in"}; }`;
+    const song = parseSong(text), k = songKey(song);
+    $("songname").textContent = song.meta.title || "Untitled";
+    document.title = (song.meta.title || "Untitled") + " · Barline";
+    renderKeySel(k); renderChips(k); updateHint();
+    if (!$("stage").hidden) renderStage();
+  }
+  let rq;
+  const schedule = () => { cancelAnimationFrame(rq); rq = requestAnimationFrame(render); };
+
+  function renderKeySel(k) {
+    const sel = $("keySel");
+    if (sel.dataset.built !== "1") {
+      let o = '<optgroup label="Major">';
+      for (let i = 0; i < 12; i++) o += `<option value="${i}M">${keyName({ idx: i, minor: false })}</option>`;
+      o += '</optgroup><optgroup label="Minor">';
+      for (let i = 0; i < 12; i++) o += `<option value="${i}m">${keyName({ idx: i, minor: true })}</option>`;
+      sel.innerHTML = o + "</optgroup>"; sel.dataset.built = "1";
+    }
+    sel.value = k ? k.idx + (k.minor ? "m" : "M") : "0M";
+  }
+
+  function applyMod(q, m) {
+    if (!m) return q;
+    if (q === "dim") return m === "7" ? "m7b5" : "dim";
+    if (m.startsWith("sus")) return m;
+    return q === "m" ? (m === "maj7" ? "m(maj7)" : "m" + m) : m;
+  }
+  function renderChips(k) {
+    k = k || { idx: 0, minor: false };
+    const names = useFlats(k) ? FL : SH;
+    const set = k.minor
+      ? [[0,"m","i"],[2,"dim","ii°"],[3,"","♭III"],[5,"m","iv"],[7,"m","v"],[8,"","♭VI"],[10,"","♭VII"],[7,"","V",1],[5,"","IV",1]]
+      : [[0,"","I"],[2,"m","ii"],[4,"m","iii"],[5,"","IV"],[7,"","V"],[9,"m","vi"],[11,"dim","vii°"],[10,"","♭VII",1],[5,"m","iv",1],[2,"","II",1],[8,"","♭VI",1]];
+    const html = set.map(([d, q, rn, extra]) => {
+      const name = (rn.includes("♭") ? FL : names)[(k.idx + d) % 12] + applyMod(q, mod);
+      const inner = tokHTML({ t: name, pos: null }, false, null).replace(/^<span class="chord">|<\/span>$/g, "");
+      return `<button class="chip${extra ? " extra" : ""}" data-chord="${esc(name)}" title="Insert ${esc(name)}"><b>${inner}</b><small>${rn}</small></button>`;
+    }).join("");
+    const box = $("chips");
+    if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }
+  }
+  function renderMods() {
+    $("mods").innerHTML = MODS.map(([v, l]) => `<button data-mod="${v}" aria-pressed="${v === mod}">${l}</button>`).join("");
+  }
+
+  // ---------- editing ----------
+  function lineAt(pos) {
+    const v = ta.value, s = v.lastIndexOf("\n", pos - 1) + 1;
+    let e = v.indexOf("\n", pos); if (e < 0) e = v.length;
+    return v.slice(s, e);
+  }
+  function chordTarget() {
+    const s = ta.selectionStart, e = ta.selectionEnd, sel = ta.value.slice(s, e).trim();
+    if (sel && (parseChord(sel) || NC_RE.test(sel))) return "replace";
+    return classify(lineAt(s)) === "lyric" ? "lyric" : "bars";
+  }
+  function updateHint() {
+    const t = chordTarget();
+    $("modehint").innerHTML = t === "replace" ? "Tapping a chord <b>replaces the selected chord</b>."
+      : t === "lyric" ? "Cursor is in a lyric line: chords go in <b>[brackets]</b> at the cursor."
+      : "Cursor is in a chord line: chords go in as <b>bars</b>. Type lyrics to switch.";
+  }
+  function insert(text) {
+    ta.focus();
+    const s = ta.selectionStart, e = ta.selectionEnd;
+    let ok = false;
+    try { ok = document.execCommand("insertText", false, text); } catch (err) {}
+    if (!ok) { ta.setRangeText(text, s, e, "end"); onEdit(); }
+  }
+  function insertChord(name) {
+    const t = chordTarget();
+    if (t === "replace") {
+      const s = ta.selectionStart; insert(name);
+      ta.setSelectionRange(s, s + name.length); updateHint(); return;
+    }
+    if (t === "lyric") { insert("[" + name + "]"); return; }
+    const before = ta.value.slice(0, ta.selectionStart);
+    insert((before && !/\s$/.test(before) ? " " : "") + name + " ");
+  }
+  function insertBar() {
+    const before = ta.value.slice(0, ta.selectionStart);
+    insert(/\s$/.test(before) || !before ? "| " : " | ");
+  }
+  function setText(text) {
+    const pos = ta.selectionStart;
+    ta.value = text;
+    try { ta.setSelectionRange(pos, pos); } catch (e) {}
+    onEdit();
+  }
+  function onEdit() {
+    const s = cur(); if (!s) return;
+    s.text = ta.value; s.updated = Date.now();
+    schedule(); save();
+  }
+  function transpose(n) { setText(transposeText(ta.value, n)); toast(n > 0 ? "Up a semitone" : "Down a semitone"); }
+  function selectSource(pos, len) {
+    if (document.body.classList.contains("tab-chart") && window.matchMedia("(max-width: 900px)").matches) setTab("write");
+    ta.focus({ preventScroll: true });
+    ta.setSelectionRange(pos, pos + len);
+    const lineNo = ta.value.slice(0, pos).split("\n").length - 1;
+    const lh = parseFloat(getComputedStyle(ta).lineHeight) || 24;
+    ta.scrollTop = Math.max(0, lineNo * lh - ta.clientHeight / 3);
+    updateHint();
+  }
+
+  function openSong(id) {
+    state.current = id;
+    ta.value = cur().text;
+    render(); renderFmt(); save();
+  }
+
+  // ---------- library ----------
+  function renderList() {
+    const f = $("filter").value.trim().toLowerCase();
+    const list = state.songs.slice().sort((a, b) => b.updated - a.updated).filter(s => !f || s.text.toLowerCase().includes(f));
+    $("songList").innerHTML = list.map(s => {
+      const song = parseSong(s.text), k = songKey(song);
+      return `<li><button data-id="${s.id}" aria-current="${s.id === state.current}"><span class="t">${esc(song.meta.title || "Untitled")}</span><span class="k">${k ? esc(keyName(k)) : ""}</span><span class="a">${esc(song.meta.artist || "—")}</span></button></li>`;
+    }).join("") || '<li class="dnote">No songs match.</li>';
+  }
+  function openPanel(id) {
+    if (id === "drawer") renderList(); else renderFmt();
+    $(id).hidden = false; $("scrim").hidden = false;
+    if (id === "drawer") $("filter").focus();
+  }
+  function closePanels() { $("drawer").hidden = true; $("fmt").hidden = true; $("scrim").hidden = true; disarm(); }
+  let armT;
+  function disarm() { const b = $("delSong"); b.classList.remove("armed"); b.textContent = "Delete"; clearTimeout(armT); }
+  function addSong(text, fmt) {
+    const s = { id: uid(), text, updated: Date.now(), fmt: { ...(fmt || state.defaultFmt || DEFAULT_FMT) } };
+    state.songs.push(s); return s;
+  }
+
+  // ---------- format panel ----------
+  function renderFmt() {
+    const f = fmtOf(cur());
+    $("fmtControls").innerHTML = FMT_SPEC.map(sp => {
+      if (sp.range) {
+        const [mn, mx, st] = sp.range;
+        return `<div class="fgroup"><label class="lbl" for="f-${sp.k}">${sp.label}</label><div class="frange"><input type="range" id="f-${sp.k}" data-k="${sp.k}" min="${mn}" max="${mx}" step="${st}" value="${f[sp.k]}"><output id="o-${sp.k}">${Math.round(f[sp.k] * 100)}%</output></div></div>`;
+      }
+      return `<div class="fgroup"><span class="lbl">${sp.label}</span><div class="seg" role="group" aria-label="${sp.label}">${sp.opts.map(([v, l]) => `<button data-k="${sp.k}" data-v="${v}" aria-pressed="${String(f[sp.k]) === v}">${l}</button>`).join("")}</div></div>`;
+    }).join("");
+  }
+  function setFmt(k, v) {
+    const s = cur(); s.fmt = { ...fmtOf(s), [k]: v }; s.updated = Date.now();
+    render(); save();
+  }
+
+  // ---------- stage ----------
+  let stageScale = 1.5, wake = null;
+  function renderStage() {
+    const el = $("stageChart"), f = fmtOf(cur());
+    el.innerHTML = chartHTML(ta.value, state.nash, f);
+    applyFmt(el, f, stageScale);
+  }
+  async function openStage() {
+    $("stage").hidden = false; renderStage();
+    try { await $("stage").requestFullscreen?.(); } catch (e) {}
+    try { wake = await navigator.wakeLock?.request("screen"); } catch (e) {}
+  }
+  function closeStage() {
+    $("stage").hidden = true;
+    try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) {}
+    try { wake?.release(); } catch (e) {} wake = null;
+  }
+
+  let toastT;
+  function toast(msg) { const t = $("toast"); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 1800); }
+  function setNash(on) {
+    state.nash = on;
+    $("modeNames").setAttribute("aria-pressed", !on); $("modeNums").setAttribute("aria-pressed", on);
+    render(); save();
+  }
+  function setTab(t) {
+    document.body.classList.toggle("tab-write", t === "write");
+    document.body.classList.toggle("tab-chart", t === "chart");
+    $("tabWrite").setAttribute("aria-pressed", t === "write"); $("tabChart").setAttribute("aria-pressed", t === "chart");
+  }
+  function slug(s) { return (s || "untitled").replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "-").toLowerCase() || "untitled"; }
+
+  // ---------- events ----------
+  ta.addEventListener("input", onEdit);
+  ["click", "keyup", "select"].forEach(ev => ta.addEventListener(ev, updateHint));
+  let escArmed = false;
+  ta.addEventListener("keydown", e => {
+    if (e.key === "Escape") { escArmed = true; return; }
+    if (e.key === "Tab" && !e.shiftKey && !escArmed) { e.preventDefault(); insertBar(); return; }
+    escArmed = false;
+    if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) { e.preventDefault(); transpose(e.key === "ArrowUp" ? 1 : -1); }
+  });
+  ta.addEventListener("blur", () => escArmed = false);
+
+  // chips: mousedown preventDefault keeps the textarea selection intact
+  $("chips").addEventListener("mousedown", e => { if (e.target.closest("[data-chord]")) e.preventDefault(); });
+  $("chips").addEventListener("click", e => {
+    const b = e.target.closest("[data-chord]"); if (!b) return;
+    insertChord(b.dataset.chord);
+    if (mod) { mod = ""; renderMods(); renderChips(songKey(parseSong(ta.value))); }
+  });
+  $("mods").addEventListener("mousedown", e => e.preventDefault());
+  $("mods").addEventListener("click", e => {
+    const b = e.target.closest("[data-mod]"); if (!b) return;
+    mod = b.dataset.mod === mod ? "" : b.dataset.mod;
+    renderMods(); renderChips(songKey(parseSong(ta.value)));
+  });
+  $("insBar").addEventListener("click", insertBar);
+  $("insLine").addEventListener("click", () => insert("\n"));
+  $("insRep").addEventListener("click", () => { const b = ta.value.slice(0, ta.selectionStart); insert((b && !/\s$/.test(b) ? " " : "") + "% "); });
+  $("insSec").addEventListener("change", e => {
+    const v = e.target.value; e.target.value = ""; if (!v) return;
+    const before = ta.value.slice(0, ta.selectionStart);
+    const lead = !before ? "" : before.endsWith("\n\n") ? "" : before.endsWith("\n") ? "\n" : "\n\n";
+    insert(lead + "[" + v + "]\n");
+  });
+  chart.addEventListener("click", e => {
+    const c = e.target.closest("[data-pos]"); if (!c) return;
+    selectSource(+c.dataset.pos, +c.dataset.len);
+  });
+
+  $("up").addEventListener("click", () => transpose(1));
+  $("down").addEventListener("click", () => transpose(-1));
+  $("keySel").addEventListener("change", e => {
+    const v = e.target.value, target = { idx: parseInt(v, 10), minor: v.endsWith("m") };
+    const k = songKey(parseSong(ta.value));
+    if (k && k.minor === target.minor) {
+      let d = (target.idx - k.idx + 12) % 12; if (d > 6) d -= 12;
+      setText(d ? transposeText(ta.value, d) : setKeyLine(ta.value, target));
+      if (d) toast("Transposed to " + keyName(target));
+    } else { setText(setKeyLine(ta.value, target)); toast("Key set to " + keyName(target)); }
+  });
+  $("modeNames").addEventListener("click", () => setNash(false));
+  $("modeNums").addEventListener("click", () => setNash(true));
+  $("printBtn").addEventListener("click", () => window.print());
+  $("stageBtn").addEventListener("click", openStage);
+  $("stClose").addEventListener("click", closeStage);
+  $("stUp").addEventListener("click", () => { stageScale = Math.min(3, stageScale + .15); renderStage(); });
+  $("stDown").addEventListener("click", () => { stageScale = Math.max(.8, stageScale - .15); renderStage(); });
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape") { if (!$("stage").hidden) closeStage(); else if (!$("scrim").hidden) closePanels(); }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "p") { /* browser print uses the print stylesheet */ }
+  });
+  $("tabWrite").addEventListener("click", () => setTab("write"));
+  $("tabChart").addEventListener("click", () => setTab("chart"));
+
+  $("openSongs").addEventListener("click", () => openPanel("drawer"));
+  $("openFmt").addEventListener("click", () => openPanel("fmt"));
+  $("closeSongs").addEventListener("click", closePanels);
+  $("closeFmt").addEventListener("click", closePanels);
+  $("scrim").addEventListener("click", closePanels);
+  $("filter").addEventListener("input", renderList);
+  $("songList").addEventListener("click", e => {
+    const b = e.target.closest("[data-id]"); if (!b) return;
+    openSong(b.dataset.id); closePanels(); setTab("write");
+  });
+  $("newSong").addEventListener("click", () => {
+    const s = addSong(NEW_SONG); openSong(s.id); closePanels(); setTab("write");
+    ta.focus(); ta.setSelectionRange(7, 15);
+  });
+  $("dupSong").addEventListener("click", () => {
+    const c = cur();
+    const text = c.text.replace(/^(\s*title:\s*)(.*)$/im, (m, a, b) => a + (b || "Untitled") + " (copy)");
+    const s = addSong(text, fmtOf(c)); openSong(s.id); renderList(); toast("Duplicated");
+  });
+  $("delSong").addEventListener("click", () => {
+    const b = $("delSong");
+    if (!b.classList.contains("armed")) { b.classList.add("armed"); b.textContent = "Click again to delete"; armT = setTimeout(disarm, 3000); return; }
+    disarm();
+    const title = parseSong(cur().text).meta.title || "Untitled";
+    state.songs = state.songs.filter(s => s.id !== state.current);
+    if (!state.songs.length) addSong(NEW_SONG);
+    openSong(state.songs.slice().sort((a, b) => b.updated - a.updated)[0].id);
+    renderList(); toast(`Deleted “${title}”`);
+  });
+  $("copy").addEventListener("click", () => {
+    const fallback = () => { closePanels(); setTab("write"); ta.focus(); ta.select(); toast("Text selected. Press Ctrl+C or ⌘C to copy."); };
+    try { navigator.clipboard.writeText(ta.value).then(() => toast("Song text copied"), fallback); } catch (e) { fallback(); }
+  });
+  $("dlSong").addEventListener("click", () => {
+    const blob = new Blob([ta.value], { type: "text/plain" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = slug(parseSong(ta.value).meta.title) + ".txt";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+  $("importBtn").addEventListener("click", () => $("importFile").click());
+  $("importFile").addEventListener("change", async e => {
+    const files = [...e.target.files]; if (!files.length) return;
+    let last;
+    for (const f of files) last = addSong((await f.text()).replace(/\r\n?/g, "\n"));
+    e.target.value = "";
+    openSong(last.id); renderList(); toast(files.length === 1 ? "Imported 1 song" : `Imported ${files.length} songs`);
+  });
+
+  $("fmtControls").addEventListener("click", e => {
+    const b = e.target.closest("button[data-k]"); if (!b) return;
+    setFmt(b.dataset.k, b.dataset.v);
+    b.parentElement.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b));
+  });
+  $("fmtControls").addEventListener("input", e => {
+    const r = e.target.closest("input[data-k]"); if (!r) return;
+    $("o-" + r.dataset.k).textContent = Math.round(r.value * 100) + "%";
+    setFmt(r.dataset.k, +r.value);
+  });
+  $("fmtDefault").addEventListener("click", () => { state.defaultFmt = fmtOf(cur()); save(); toast("New songs will use this format"); });
+  $("fmtReset").addEventListener("click", () => { cur().fmt = { ...DEFAULT_FMT }; render(); renderFmt(); save(); toast("Format reset"); });
+
+  // ---------- boot ----------
+  load();
+  renderMods();
+  $("modeNames").setAttribute("aria-pressed", !state.nash); $("modeNums").setAttribute("aria-pressed", state.nash);
+  ta.value = cur().text;
+  render();
+  statusEl.textContent = storageOk ? "Saved" : "Not saved";
+})();
+</script>
+</body>
+</html>
