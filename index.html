@@ -648,10 +648,15 @@ details.syntax summary { cursor: pointer; color: var(--muted); padding: 4px 0; }
     return real ? out : null;
   }
   const expandTabs = l => l.replace(/[^\t]*\t/g, s => { const b = s.slice(0, -1); return b + " ".repeat(8 - (b.length % 8)); });
+  // Collapse runs of spaces in a lyric line; a chord sitting in a gap attaches to the next word
+  function tidyLyric(line) {
+    return line.replace(/(\s*)\[([^\]]*)\](\s+)/g, " [$2]").replace(/ {2,}/g, " ").trim();
+  }
   function convertChordsOverLyrics(text) {
     const lines = text.replace(/\r\n?/g, "\n").replace(/ /g, " ").split("\n").map(expandTabs);
     const out = [];
-    let merged = 0, headers = 0;
+    let merged = 0, headers = 0, tidied = 0;
+    const tidy = l => { const t = tidyLyric(l); if (t !== l.trim()) tidied++; return t; };
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i], t = line.trim();
       let m;
@@ -674,13 +679,13 @@ details.syntax summary { cursor: pointer; color: var(--muted); padding: 4px 0; }
           if (lyr.length < col) lyr = lyr.padEnd(col, " ");
           lyr = lyr.slice(0, col) + "[" + chord + "]" + lyr.slice(col);
         }
-        out.push(lyr.replace(/\s+$/, ""));
+        out.push(tidy(lyr));
         merged++; i++; continue;
       }
       if (chords) { out.push(chords.map(c => c.chord).join(" ")); continue; }
-      out.push(line.replace(/\s+$/, ""));
+      out.push(t && !line.includes("|") && classify(line) === "lyric" ? tidy(line) : line.replace(/\s+$/, ""));
     }
-    return { text: out.join("\n"), merged, headers };
+    return { text: out.join("\n"), merged, headers, tidied };
   }
 
   // ---------- fill in the song header after a paste ----------
@@ -1022,6 +1027,7 @@ Time: 4/4
     const p = [];
     if (r.merged) p.push(`${r.merged} chord line${r.merged > 1 ? "s" : ""} moved into the lyrics`);
     if (r.headers) p.push(`${r.headers} section label${r.headers > 1 ? "s" : ""} found`);
+    if (r.tidied) p.push(`extra spaces removed from ${r.tidied} line${r.tidied > 1 ? "s" : ""}`);
     return p.join(", ");
   }
   function setNash(on) {
@@ -1067,13 +1073,13 @@ Time: 4/4
       if (nearTop) { pasted = body; h = fillHeader(before + pasted + after, hadMeta, vals); }
       else h = fillHeader(before + pasted + after, hadMeta, {});
     }
-    if (!r.merged && !r.headers && !h.changes.length) return;
+    if (!r.merged && !r.headers && !r.tidied && !h.changes.length) return;
     e.preventDefault();
     const plain = raw.replace(/\r\n?/g, "\n");
     if (h.changes.length) { ta.focus(); ta.setSelectionRange(0, prev.length); insert(h.text); }
     else insert(pad + pasted);
     const parts = [];
-    if (r.merged || r.headers) parts.push(convertSummary(r));
+    if (r.merged || r.headers || r.tidied) parts.push(convertSummary(r));
     if (h.changes.length) parts.push("added " + h.changes.map(k => k === "key" && h.detected ? "key " + h.detected + " (from the chords)" : HEAD_NAME[k].toLowerCase()).join(", "));
     const msg = "Pasted: " + parts.join("; ");
     toast(msg.charAt(0).toUpperCase() + msg.slice(1), "Paste as-is", () => {
@@ -1108,7 +1114,7 @@ Time: 4/4
     const s = ta.selectionStart, e = ta.selectionEnd, whole = s === e;
     const src = whole ? ta.value : ta.value.slice(s, e);
     const r = convertChordsOverLyrics(src);
-    if (!r.merged && !r.headers) { toast("No chords sitting above lyrics found"); return; }
+    if (!r.merged && !r.headers && !r.tidied) { toast("Nothing to fix: no chords above lyrics or extra spaces found"); return; }
     ta.focus();
     if (whole) ta.setSelectionRange(0, ta.value.length);
     insert(r.text);
