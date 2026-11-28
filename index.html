@@ -13,7 +13,7 @@
 :root {
   --bg: #e9ecf0; --panel: #f6f7f9; --paper: #ffffff; --ink: #151a23; --muted: #5b6474;
   --line: #d3d8e0; --accent: #1d5d8c; --accent-ink: #ffffff; --accent-soft: #dce8f2;
-  --red: #b8322a; --mark: #ffe164; --mark-ink: #151a23;
+  --red: #b8322a; --mark: #ffe8a3; --mark-ink: #151a23; --tag: #eceef2;
   --shadow: 0 1px 2px rgba(21,26,35,.06), 0 8px 24px rgba(21,26,35,.07);
   --f-chord: "Barlow Condensed", "Arial Narrow", "Roboto Condensed", sans-serif;
   --f-ui: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -26,7 +26,7 @@
   :root:not([data-theme="light"]) {
     --bg: #0e1116; --panel: #151920; --paper: #1a1f28; --ink: #e7eaf0; --muted: #8e97a6;
     --line: #2b323e; --accent: #72b3e2; --accent-ink: #0e1116; --accent-soft: #1d2b39;
-    --red: #ff8f80; --mark: #e8c74a; --mark-ink: #14161a;
+    --red: #ff8f80; --mark: #c9ab3e; --mark-ink: #14161a; --tag: #262c36;
     --shadow: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.25);
     color-scheme: dark;
   }
@@ -34,7 +34,7 @@
 :root[data-theme="dark"] {
   --bg: #0e1116; --panel: #151920; --paper: #1a1f28; --ink: #e7eaf0; --muted: #8e97a6;
   --line: #2b323e; --accent: #72b3e2; --accent-ink: #0e1116; --accent-soft: #1d2b39;
-  --red: #ff8f80; --mark: #e8c74a; --mark-ink: #14161a;
+  --red: #ff8f80; --mark: #c9ab3e; --mark-ink: #14161a; --tag: #262c36;
   --shadow: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.25);
   color-scheme: dark;
 }
@@ -134,14 +134,16 @@ details.syntax summary { cursor: pointer; color: var(--muted); padding: 4px 0; }
 .cols-2 .body { columns: 2; column-gap: 2.6em; column-rule: 1px solid var(--line); }
 .sec { margin-top: calc(1.3em * var(--sp)); break-inside: avoid; }
 .body > .sec:first-child { margin-top: 0; }
-.sec-h { display: flex; align-items: center; flex-wrap: wrap; gap: .6em; margin-bottom: calc(.55em * var(--sp)); break-after: avoid; }
-.mark { font-family: var(--f-chord); font-weight: 700; font-size: 1.05em; text-transform: uppercase; letter-spacing: .07em; line-height: 1.3; }
-.sec-box .mark { background: var(--mark); color: var(--mark-ink); border: 2px solid var(--ink); padding: .08em .5em; }
-.sec-rule .sec-h { border-bottom: 1.5px solid var(--ink); padding-bottom: .15em; }
-.sec-rule .mark { font-size: 1.1em; }
-.sec-plain .mark { text-transform: none; letter-spacing: 0; font-size: 1.15em; }
-.sec-x { font-family: var(--f-chord); font-weight: 600; font-size: 1.1em; }
-.sec-note, .note { font-style: italic; color: var(--muted); font-size: .9em; }
+.sec-h { display: flex; align-items: baseline; flex-wrap: wrap; gap: .5em; margin-bottom: calc(.4em * var(--sp)); break-after: avoid; }
+.mark { font-family: var(--f-ui); font-weight: 600; font-size: .72em; text-transform: uppercase; letter-spacing: .1em; line-height: 1.4; color: var(--muted); }
+.sec-box .mark { background: var(--tag); color: var(--ink); padding: .12em .55em; border-radius: 3px; }
+.sec-mark .mark { background: var(--mark); color: var(--mark-ink); padding: .12em .55em; border-radius: 2px; }
+.sec-rule .sec-h { border-bottom: 1px solid var(--line); padding-bottom: .15em; }
+.sec-rule .mark { color: var(--ink); }
+.sec-plain .mark { text-transform: none; letter-spacing: 0; font-size: .85em; font-style: italic; }
+.sec-x { font-family: var(--f-ui); font-weight: 600; font-size: .72em; color: var(--muted); }
+.sec-note { font-style: italic; color: var(--muted); font-size: .78em; }
+.note { font-style: italic; color: var(--muted); font-size: .9em; }
 .note { margin: .2em 0 calc(.4em * var(--sp)); }
 .gap { height: calc(.8em * var(--sp)); }
 
@@ -243,7 +245,7 @@ details.syntax summary { cursor: pointer; color: var(--muted); padding: 4px 0; }
 @media print {
   :root:not(#print) {
     --paper: #fff; --ink: #000; --muted: #444; --line: #bbb; --accent: #1d5d8c; --accent-soft: transparent;
-    --red: #b8322a; --mark: #ffe164; --mark-ink: #000; color-scheme: light;
+    --red: #b8322a; --mark: #ffe8a3; --mark-ink: #000; --tag: #eceef2; color-scheme: light;
   }
   html, body { height: auto; overflow: visible; background: #fff; padding: 0; display: block; }
   .top, .desk, .drawer, .scrim, .stage, .toast { display: none !important; }
@@ -609,7 +611,7 @@ details.syntax summary { cursor: pointer; color: var(--muted); padding: 4px 0; }
     { k: "chordFont", label: "Chord font", opts: [["barlow", "Condensed"], ["sans", "Sans"], ["serif", "Serif"], ["mono", "Mono"], ["hand", "Hand"]] },
     { k: "lyricFont", label: "Lyric font", opts: [["sans", "Sans"], ["serif", "Serif"], ["mono", "Mono"], ["hand", "Hand"]] },
     { k: "chordColor", label: "Chord color", opts: [["ink", "Black"], ["blue", "Blue"], ["red", "Red"]] },
-    { k: "section", label: "Section labels", opts: [["box", "Highlight"], ["rule", "Rule"], ["plain", "Plain"]] },
+    { k: "section", label: "Section labels", opts: [["box", "Tag"], ["mark", "Highlight"], ["rule", "Rule"], ["plain", "Plain"]] },
     { k: "columns", label: "Columns", opts: [["1", "One"], ["2", "Two"]] },
     { k: "spacing", label: "Spacing", opts: [["0.6", "Tight"], ["1", "Normal"], ["1.5", "Airy"]] },
     { k: "grid", label: "Bars per row", opts: [["4", "4"], ["8", "8"]] },
