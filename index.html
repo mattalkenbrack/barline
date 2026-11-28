@@ -97,6 +97,8 @@ select.btn { padding-right: 8px; }
 .chip.extra { border-style: dashed; }
 .mods button { height: 26px; padding: 0 9px; font-size: 12px; }
 .ins .btn { height: 28px; padding: 0 10px; font-size: 13px; }
+.info .btn.has { border-color: var(--accent); color: var(--accent); }
+.info .btn.has::before { content: "✓"; font-size: 11px; }
 .modehint { font-size: 12px; color: var(--muted); }
 .modehint b { color: var(--accent); font-weight: 600; }
 
@@ -305,6 +307,16 @@ details.syntax summary { cursor: pointer; color: var(--muted); padding: 4px 0; }
           <option>Bridge</option><option>Solo</option><option>Interlude</option><option>Outro</option>
         </select>
         <button class="btn" id="insConvert" title="Turn chords written on the line above the lyrics into [bracketed] chords. Works on the selection, or the whole song if nothing is selected.">[C] Bracket chords</button>
+      </div>
+      <div class="prow ins info" id="info" aria-label="Song info">
+        <span class="lbl">Song info</span>
+        <button class="btn" data-field="title">Title</button>
+        <button class="btn" data-field="artist">Artist</button>
+        <button class="btn" data-field="key">Key</button>
+        <button class="btn" data-field="tempo">Tempo</button>
+        <button class="btn" data-field="time">Time</button>
+        <button class="btn" data-field="capo">Capo</button>
+        <button class="btn" data-field="feel">Feel</button>
       </div>
       <div class="modehint" id="modehint"></div>
     </div>
@@ -743,6 +755,50 @@ details.syntax summary { cursor: pointer; color: var(--muted); padding: 4px 0; }
     return { text: out, changes, detected: vals._detected && changes.includes("key") ? vals.key : null };
   }
 
+  // ---------- Song info buttons ----------
+  const FIELD_RE = { title: "title", artist: "artist|by", key: "key", tempo: "tempo|bpm", time: "time", capo: "capo", feel: "feel", tuning: "tuning" };
+  function fieldPlaceholder(k) {
+    if (k === "key") { const kk = songKey(parseSong(ta.value)); return kk ? keyName(kk) : "C"; }
+    return { title: "Title here", artist: "Artist here", tempo: "BPM here", time: "4/4", capo: "Fret here", feel: "Feel here" }[k];
+  }
+  function editField(k) {
+    const prev = ta.value, lines = prev.split("\n");
+    const re = new RegExp(`^\\s*(${FIELD_RE[k]})\\s*:`, "i");
+    let i = lines.findIndex(l => re.test(l));
+    if (i < 0) {
+      let end = 0;
+      while (end < lines.length && META_RE.test(lines[end].trim())) end++;
+      let at = end;
+      for (let j = 0; j < end; j++) {
+        const m = lines[j].trim().match(META_RE);
+        if (HEAD_ORDER.indexOf(metaKey(m[1])) > HEAD_ORDER.indexOf(k)) { at = j; break; }
+      }
+      lines.splice(at, 0, HEAD_NAME[k] + ": " + fieldPlaceholder(k));
+      if (end === 0 && lines[1] !== undefined && lines[1].trim()) lines.splice(1, 0, "");
+      i = at;
+    } else if (!lines[i].replace(re, "").trim()) {
+      lines[i] = lines[i].replace(/:\s*$/, ": ") + fieldPlaceholder(k);
+    }
+    const next = lines.join("\n");
+    ta.focus();
+    if (next !== prev) { ta.setSelectionRange(0, prev.length); insert(next); }
+    const start = lines.slice(0, i).join("\n").length + (i ? 1 : 0);
+    const colon = lines[i].indexOf(":") + 1;
+    const vStart = start + colon + (lines[i][colon] === " " ? 1 : 0);
+    ta.setSelectionRange(vStart, start + lines[i].replace(/\s+$/, "").length);
+    const lh = parseFloat(getComputedStyle(ta).lineHeight) || 24;
+    ta.scrollTop = Math.max(0, i * lh - ta.clientHeight / 3);
+    updateHint();
+  }
+  function renderInfo(meta) {
+    document.querySelectorAll("#info [data-field]").forEach(b => {
+      const v = meta[b.dataset.field];
+      const has = !!(v && !/ here$/i.test(v));
+      b.classList.toggle("has", has);
+      b.title = has ? `${HEAD_NAME[b.dataset.field]}: ${v} (click to change)` : `Add ${HEAD_NAME[b.dataset.field].toLowerCase()}`;
+    });
+  }
+
   function setKeyLine(text, k) {
     const lines = text.split("\n");
     const i = lines.findIndex(l => /^\s*key:/i.test(l));
@@ -852,7 +908,7 @@ Time: 4/4
     const song = parseSong(text), k = songKey(song);
     $("songname").textContent = song.meta.title || "Untitled";
     document.title = (song.meta.title || "Untitled") + " · Barline";
-    renderKeySel(k); renderChips(k); updateHint();
+    renderKeySel(k); renderChips(k); updateHint(); renderInfo(song.meta);
     if (!$("stage").hidden) renderStage();
   }
   let rq;
@@ -1120,6 +1176,8 @@ Time: 4/4
     insert(r.text);
     toast(convertSummary(r) + ". Ctrl+Z undoes it.");
   });
+  $("info").addEventListener("mousedown", e => { if (e.target.closest("[data-field]")) e.preventDefault(); });
+  $("info").addEventListener("click", e => { const b = e.target.closest("[data-field]"); if (b) editField(b.dataset.field); });
   $("insBar").addEventListener("click", insertBar);
   $("insLine").addEventListener("click", () => insert("\n"));
   $("insRep").addEventListener("click", () => { const b = ta.value.slice(0, ta.selectionStart); insert((b && !/\s$/.test(b) ? " " : "") + "% "); });
