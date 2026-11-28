@@ -215,7 +215,8 @@ details.syntax summary { cursor: pointer; color: var(--muted); padding: 4px 0; }
 }
 .stage .sheet { box-shadow: none; max-width: 1300px; padding: 0; }
 .stagebar { position: fixed; top: calc(12px + env(safe-area-inset-top, 0px)); right: max(12px, env(safe-area-inset-right, 0px)); display: flex; gap: 6px; z-index: 31; }
-.toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(20px + env(safe-area-inset-bottom, 0px)); background: var(--ink); color: var(--paper); padding: 9px 16px; border-radius: 8px; z-index: 40; font-weight: 500; }
+.toast button { margin-left: 10px; background: none; border: 1px solid currentColor; color: inherit; border-radius: 6px; padding: 3px 9px; cursor: pointer; font-weight: 600; }
+.toast { display: flex; align-items: center; max-width: calc(100vw - 32px); position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(20px + env(safe-area-inset-bottom, 0px)); background: var(--ink); color: var(--paper); padding: 9px 16px; border-radius: 8px; z-index: 40; font-weight: 500; }
 
 @media (max-width: 900px) {
   .work { grid-template-columns: minmax(0, 1fr); }
@@ -303,6 +304,7 @@ details.syntax summary { cursor: pointer; color: var(--muted); padding: 4px 0; }
           <option>Intro</option><option>Verse</option><option>Pre-Chorus</option><option>Chorus</option>
           <option>Bridge</option><option>Solo</option><option>Interlude</option><option>Outro</option>
         </select>
+        <button class="btn" id="insConvert" title="Turn chords written on the line above the lyrics into [bracketed] chords. Works on the selection, or the whole song if nothing is selected.">[C] Bracket chords</button>
       </div>
       <div class="modehint" id="modehint"></div>
     </div>
@@ -312,6 +314,7 @@ details.syntax summary { cursor: pointer; color: var(--muted); padding: 4px 0; }
         <summary>How to write a chart</summary>
         <div class="cheat">
           <code>[G]Lights on the [D]harbor</code><span>Lyrics: put chords in brackets right where they change.</span>
+          <code>Paste a chart</code><span>Chords written on the line above the lyrics are bracketed for you. <b>[C] Bracket chords</b> does the same for text already here.</span>
           <code>C | Am | F G | C</code><span>Bar line: four bars. Two chords in one bar split it.</span>
           <code>C Am F G</code><span>Chords only, no pipes: one chord per bar.</span>
           <code>[Chorus] x2</code><span>Section label with a repeat count or a note.</span>
@@ -604,6 +607,61 @@ details.syntax summary { cursor: pointer; color: var(--muted); padding: 4px 0; }
       return raw;
     }).join("\n");
   }
+  // ---------- convert pasted "chords over lyrics" charts ----------
+  const SECTION_WORDS = "intro|verse|pre-?chorus|chorus|post-?chorus|bridge|outro|solo|interlude|instrumental|tag|coda|refrain|hook|breakdown|ending|turnaround|vamp";
+  const SECTION_RE = new RegExp(`^\\[?\\s*((?:${SECTION_WORDS})(?:\\s*\\d+)?)\\s*\\]?\\s*:?\\s*(?:[(\\[]?\\s*(x\\s*\\d+)\\s*[)\\]]?)?\\s*$`, "i");
+  const SECTION_LEAD_RE = new RegExp(`^\\[?\\s*((?:${SECTION_WORDS})(?:\\s*\\d+)?)\\s*\\]?\\s*:\\s*(.+)$`, "i");
+  const cleanTok = t => t.replace(/^\(+|\)+$/g, "").replace(/\*+$/, "");
+  function chordTokens(line) {
+    // returns [{col, chord}] when every token on the line is chord-like, else null
+    if (!line.trim() || line.includes("|") || /\[[^\]]*\]/.test(line)) return null;
+    const toks = [...line.matchAll(/\S+/g)];
+    let real = 0;
+    const out = [];
+    for (const m of toks) {
+      const c = cleanTok(m[0]);
+      if (parseChord(c) || NC_RE.test(c)) { real++; out.push({ col: m.index, chord: c }); }
+      else if (/^(x\d+|-+|\/|%)$/i.test(c)) continue;
+      else return null;
+    }
+    return real ? out : null;
+  }
+  const expandTabs = l => l.replace(/[^\t]*\t/g, s => { const b = s.slice(0, -1); return b + " ".repeat(8 - (b.length % 8)); });
+  function convertChordsOverLyrics(text) {
+    const lines = text.replace(/\r\n?/g, "\n").replace(/ /g, " ").split("\n").map(expandTabs);
+    const out = [];
+    let merged = 0, headers = 0;
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i], t = line.trim();
+      let m;
+      if ((m = t.match(SECTION_RE)) && !/^\[[^\]]+\]$/.test(t)) {
+        const name = m[1].replace(/\s+/g, " ").replace(/^./, c => c.toUpperCase());
+        out.push(`[${name}]` + (m[2] ? " " + m[2].replace(/\s+/g, "") : "")); headers++; continue;
+      }
+      if ((m = t.match(SECTION_LEAD_RE)) && chordTokens(m[2])) {
+        const name = m[1].replace(/\s+/g, " ").replace(/^./, c => c.toUpperCase());
+        out.push(`[${name}]`, m[2].trim()); headers++; continue;
+      }
+      const chords = chordTokens(line);
+      const next = lines[i + 1];
+      const nextIsLyric = next != null && next.trim() && !chordTokens(next) && !SECTION_RE.test(next.trim())
+        && !META_RE.test(next.trim()) && !/^\[[^\]]+\]\s*(x\s*\d+)?$/i.test(next.trim()) && !next.includes("|");
+      if (chords && nextIsLyric) {
+        let lyr = next.replace(/\s+$/, "");
+        for (let j = chords.length - 1; j >= 0; j--) {
+          const { col, chord } = chords[j];
+          if (lyr.length < col) lyr = lyr.padEnd(col, " ");
+          lyr = lyr.slice(0, col) + "[" + chord + "]" + lyr.slice(col);
+        }
+        out.push(lyr.replace(/\s+$/, ""));
+        merged++; i++; continue;
+      }
+      if (chords) { out.push(chords.map(c => c.chord).join(" ")); continue; }
+      out.push(line.replace(/\s+$/, ""));
+    }
+    return { text: out.join("\n"), merged, headers };
+  }
+
   function setKeyLine(text, k) {
     const lines = text.split("\n");
     const i = lines.findIndex(l => /^\s*key:/i.test(l));
@@ -883,7 +941,18 @@ F | G | C | Am
   }
 
   let toastT;
-  function toast(msg) { const t = $("toast"); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 1800); }
+  function toast(msg, action, onAction) {
+    const t = $("toast");
+    t.innerHTML = `<span>${esc(msg)}</span>` + (action ? ` <button type="button" id="toastAct">${esc(action)}</button>` : "");
+    if (action) $("toastAct").onclick = () => { t.hidden = true; onAction(); };
+    t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, action ? 7000 : 1800);
+  }
+  function convertSummary(r) {
+    const p = [];
+    if (r.merged) p.push(`${r.merged} chord line${r.merged > 1 ? "s" : ""} moved into the lyrics`);
+    if (r.headers) p.push(`${r.headers} section label${r.headers > 1 ? "s" : ""} found`);
+    return p.join(", ");
+  }
   function setNash(on) {
     state.nash = on;
     $("modeNames").setAttribute("aria-pressed", !on); $("modeNums").setAttribute("aria-pressed", on);
@@ -898,6 +967,18 @@ F | G | C | Am
 
   // ---------- events ----------
   ta.addEventListener("input", onEdit);
+  ta.addEventListener("paste", e => {
+    const raw = e.clipboardData && e.clipboardData.getData("text/plain");
+    if (!raw) return;
+    const r = convertChordsOverLyrics(raw);
+    if (!r.merged && !r.headers) return;
+    e.preventDefault();
+    const start = ta.selectionStart;
+    insert(r.text);
+    toast("Pasted: " + convertSummary(r), "Paste as-is", () => {
+      ta.focus(); ta.setSelectionRange(start, start + r.text.length); insert(raw.replace(/\r\n?/g, "\n"));
+    });
+  });
   ["click", "keyup", "select"].forEach(ev => ta.addEventListener(ev, updateHint));
   let escArmed = false;
   ta.addEventListener("keydown", e => {
@@ -920,6 +1001,16 @@ F | G | C | Am
     const b = e.target.closest("[data-mod]"); if (!b) return;
     mod = b.dataset.mod === mod ? "" : b.dataset.mod;
     renderMods(); renderChips(songKey(parseSong(ta.value)));
+  });
+  $("insConvert").addEventListener("click", () => {
+    const s = ta.selectionStart, e = ta.selectionEnd, whole = s === e;
+    const src = whole ? ta.value : ta.value.slice(s, e);
+    const r = convertChordsOverLyrics(src);
+    if (!r.merged && !r.headers) { toast("No chords sitting above lyrics found"); return; }
+    ta.focus();
+    if (whole) ta.setSelectionRange(0, ta.value.length);
+    insert(r.text);
+    toast(convertSummary(r) + ". Ctrl+Z undoes it.");
   });
   $("insBar").addEventListener("click", insertBar);
   $("insLine").addEventListener("click", () => insert("\n"));
