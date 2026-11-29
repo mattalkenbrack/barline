@@ -96,6 +96,7 @@ select.btn { padding-right: 8px; }
 .menu button { text-align: left; background: none; border: 0; border-radius: 6px; padding: 8px 10px; cursor: pointer; font-weight: 500; white-space: nowrap; }
 .menu button:hover, .menu button:focus-visible { background: var(--accent-soft); }
 .menu button[aria-checked="true"]::after { content: "  ✓"; color: var(--accent); }
+.menu .ver { display: block; padding: 6px 10px 2px; font-size: 11px; color: var(--muted); }
 .menu hr { border: 0; border-top: 1px solid var(--line); margin: 5px 4px; }
 .prow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .chip {
@@ -448,6 +449,7 @@ body.text-off .desk { display: none; }
       <button id="themeBtn" title="Switch between light, dark and your device's setting">Theme: Auto</button>
       <hr>
       <button id="savePaste" title="Save exactly what you last pasted, to send if a chart pasted wrongly">Save last paste</button>
+      <span class="ver" id="verLabel"></span>
     </div>
   </div>
   <span class="status" id="status" aria-live="polite"></span>
@@ -955,6 +957,7 @@ body.text-off .desk { display: none; }
   }
 
   // ---------- charts copied from a web page (HTML on the clipboard) ----------
+  const BUILD = "2026-11-29.2"; // shown in the ⋯ menu so it's clear which version is running
   let lastPaste = null; // kept so it can be saved for troubleshooting
   function htmlToChart(html) {
     let doc;
@@ -1645,7 +1648,7 @@ Time: 4/4
   ta.addEventListener("paste", e => {
     let raw = e.clipboardData && e.clipboardData.getData("text/plain");
     const html = e.clipboardData && e.clipboardData.getData("text/html");
-    if (html || raw) lastPaste = { plain: raw || "", html: html || "", at: new Date().toISOString() };
+    if (html || raw) lastPaste = { build: BUILD, plain: raw || "", html: html || "", at: new Date().toISOString() };
     if (html) {
       let fromHtml = htmlToChart(html);
       if (fromHtml) {
@@ -2786,6 +2789,7 @@ Time: 4/4
   document.querySelector(".ptabs").addEventListener("click", e => { const b = e.target.closest("[data-ptab]"); if (b) setPtab(b.dataset.ptab); });
   try { const t = localStorage.getItem("barline.ptab"); if (t && document.querySelector(`[data-ptab="${t}"]`)) setPtab(t); } catch (e) {}
 
+  $("verLabel").textContent = "Version " + BUILD;
   $("savePaste").addEventListener("click", () => {
     if (!lastPaste) { toast("Paste a chart first, then save it here"); return; }
     const blob = new Blob([JSON.stringify(lastPaste, null, 2)], { type: "application/json" });
