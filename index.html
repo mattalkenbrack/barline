@@ -965,12 +965,18 @@ body.text-off .desk { display: none; }
     const clsOf = el => (typeof el.className === "string" ? el.className : "") + " " + [...el.attributes].map(a => a.name).join(" ");
     // elements holding one chord: by class name, else the most common kind of chord-only element
     const all = [...doc.body.querySelectorAll("*")].filter(el => !el.querySelector("div, p, li, br") && isChordText(chordTextOf(el)));
-    let chordEls = all.filter(el => /chord/i.test(clsOf(el)) && !/lyric|word/i.test(clsOf(el)));
-    if (!chordEls.length) {
-      const sig = el => el.tagName + "." + (typeof el.className === "string" ? el.className : "");
-      const counts = {}; all.forEach(el => counts[sig(el)] = (counts[sig(el)] || 0) + 1);
-      const best = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
-      if (best && best[1] >= 3 && best[0].split(".")[1]) chordEls = all.filter(el => sig(el) === best[0]);
+    // a class names a chord when its last part says so: "chord", "song__chord", "chord-pro-chord" (not "chord-lyric__lyric")
+    const chordClass = el => (typeof el.className === "string" ? el.className : "").split(/\s+/).some(t => { const last = t.split(/__|--/).pop(); return /chord/i.test(last) && !/lyric|word|text|line|row|wrap|pair|block|group/i.test(last); })
+      || el.hasAttribute("data-chord");
+    let chordEls = all.filter(chordClass);
+    // also: any kind of element (same tag and class) that holds only a chord nearly every time it appears
+    const sig = el => el.tagName + "." + (typeof el.className === "string" ? el.className.trim() : "");
+    const chordCount = {}, total = {};
+    all.forEach(el => chordCount[sig(el)] = (chordCount[sig(el)] || 0) + 1);
+    doc.body.querySelectorAll("*").forEach(el => { const k = sig(el); if (k in chordCount) total[k] = (total[k] || 0) + 1; });
+    for (const k in chordCount) {
+      const named = k.split(".")[1] || /^(B|STRONG)$/.test(k.split(".")[0]);
+      if (named && chordCount[k] >= 3 && chordCount[k] / total[k] >= 0.8) chordEls.push(...all.filter(el => sig(el) === k && !chordEls.includes(el)));
     }
     // keep the outermost chord element of nested ones
     chordEls = chordEls.filter(el => !chordEls.some(o => o !== el && o.contains(el)));
@@ -1026,12 +1032,14 @@ body.text-off .desk { display: none; }
       }
     }
     // header: lines before the first section label or chord line
-    const isBody = l => { l = plainOf(l); return !!l && (SECTION_RE.test(l) || /\[[^\]]+\]/.test(l) || !!chordTokens(l) || /^\|.*\|$/.test(l)); };
+    for (let i = 0; i < lines.length; i++) if (/\bKey\s*[-:]/i.test(lines[i]) && !/^\s*\(/.test(lines[i])) lines[i] = lines[i].replace(/\[([^\]]+)\]/g, "$1");
+    const isBody = l => { l = plainOf(l); return !!l && !/\bKey\s*[-:]\s*[A-G]/i.test(l) && (SECTION_RE.test(l) || /\[[^\]]+\]/.test(l) || !!chordTokens(l) || /^\|.*\|$/.test(l)); };
     const first = lines.findIndex(l => isBody(l));
     const head = (first < 0 ? lines : lines.slice(0, first)).map(l => l.replace(/\s*\u2063\s*/g, " | ").replace(/(\s*\|\s*){2,}/g, " | ").replace(/^\s*\|\s*|\s*\|\s*$/g, "").replace(/\s+/g, " ").trim()).filter(Boolean);
     const keyIdx = head.findIndex(l => /\bKey\s*[-:]\s*[A-G]/i.test(l));
     if (keyIdx < 0 && !vals.ccli) return lines.map(plainOf).join("\n").trim();
     for (const l of head) {
+      if (/^\(/.test(l)) continue;
       const k = l.match(/\bKey\s*[-:]\s*([A-G][#b♯♭]?m?)/i), tp = l.match(/Tempo\s*[-:]\s*(\d+)/i), tm = l.match(/Time\s*[-:]\s*(\d+\s*\/\s*\d+)/i);
       if (k || tp || tm) { if (k) vals.key = k[1]; if (tp) vals.tempo = tp[1]; if (tm) vals.time = tm[1].replace(/\s/g, ""); continue; }
       if (/^\(/.test(l)) continue;
