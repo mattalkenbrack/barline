@@ -8,9 +8,12 @@ A quick chord chart editor that runs in the browser. Everything is in one file, 
 - **Paste from other chord charts:** chords written on the line above the lyrics are converted to `[bracketed]` chords automatically, and labels like `Chorus (x2)` or `Verse 1:` become sections. Extra spaces between words (often used to show a held note) are removed, and a chord that sat over a gap attaches to the next word. The song header is filled in too: title and artist from a first line like `Song chords by Artist` or `Song - Artist`, the key worked out from the chords (or taken from a pasted `Key:` line), and empty Tempo and Time lines ready to fill. Use **Paste as-is** in the notice to undo, or **[C] Bracket chords** to convert text already in the editor.
 - **Bar charts:** `C | Am | F G | C`, with repeat signs (`||: … :|| x2`), `%`, `N.C.` and beat slashes.
 - **Song info buttons** (Title, Artist, Key, Tempo, Time, Capo, Feel): click one to jump to that header line with its value selected. A missing line is added in the right place with a placeholder such as `Title here`. A ✓ shows which ones are filled in.
+- **Drag chords** in the chart to move them to another word or syllable. A marker shows where the chord will land, and dropping in the gap after a word snaps to the next word.
 - **Chord palette** for the current key, with extensions (7, maj7, sus4, add9…). Click a chord in the chart to select it, then tap a palette chord to replace it.
 - **Transpose** with the toolbar, Alt+↑/↓, or the Key menu. Switch to Nashville numbers with one click.
 - **Format panel:** fonts, chord and lyric sizes, chord colour, section label style, one or two columns, spacing, paper size.
+- **Sets:** in Songs → Sets, build an ordered set list and play it in stage view. Swipe, use the ‹ › buttons or the arrow keys to change songs. Page Down at the end of a song (or Page Up at the top) also moves on, which suits page-turner pedals.
+- **Find chords online:** type a song and artist to open the search on Ultimate Guitar or Google, copy the chart, then click **Paste as new song** to create it with the title and artist filled in.
 - **Print / PDF** via the browser's print dialog (choose "Save as PDF").
 - **Song library** saved in the browser, plus .txt download and import. Stage view for performing.
 

@@ -212,12 +212,51 @@ details.syntax summary { cursor: pointer; color: var(--muted); padding: 4px 0; }
 .frange input { flex: 1; accent-color: var(--accent); }
 .frange output { font-variant-numeric: tabular-nums; font-size: 12px; color: var(--muted); width: 3.2em; text-align: right; }
 
+/* ---------- chord dragging ---------- */
+#chart .lyr .c [data-pos] { cursor: grab; touch-action: none; }
+.dragghost { position: fixed; left: 0; top: 0; pointer-events: none; z-index: 50; background: var(--paper); border: 1px solid var(--accent); border-radius: 5px; padding: .05em .35em; box-shadow: var(--shadow); font-size: calc(1.15em * var(--cs)); }
+.dropmark { position: fixed; width: 2px; background: var(--accent); pointer-events: none; z-index: 49; border-radius: 1px; }
+.dragsrc { opacity: .25; }
+body.dragging, body.dragging * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
+
+/* ---------- find chords ---------- */
+.find { border: 1px solid var(--line); border-radius: 8px; background: var(--paper); }
+.find summary { cursor: pointer; padding: 8px 11px; font-weight: 600; }
+.findbody { display: flex; flex-direction: column; gap: 8px; padding: 0 11px 11px; }
+.findbody input { height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); width: 100%; }
+a.btn { text-decoration: none; color: var(--ink); }
+
+/* ---------- library panes and sets ---------- */
+.pane { display: flex; flex-direction: column; gap: 12px; flex: 1; min-height: 0; }
+#setName { height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--paper); width: 100%; font-weight: 600; }
+.setlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; overflow: auto; flex: 1; min-height: 60px; }
+.setlist li { display: grid; grid-template-columns: 1.6em minmax(0, 1fr) auto auto auto; align-items: center; gap: 4px; padding: 3px 4px 3px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); }
+.setlist .n { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 12px; }
+.setlist .st { background: none; border: 0; text-align: left; cursor: pointer; padding: 5px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.setlist .st small { font-family: var(--f-chord); font-weight: 600; color: var(--muted); margin-left: 6px; font-size: 14px; }
+.setlist .btn.icon { width: 28px; height: 28px; font-size: 13px; }
+.setlist .btn.icon:disabled { opacity: .3; cursor: default; }
+select#setAdd { width: 100%; }
+.setsempty { color: var(--muted); font-size: 13px; padding: 8px 2px; }
+
 /* ---------- stage view ---------- */
 .stage {
   position: fixed; inset: 0; z-index: 30; background: var(--paper); overflow: auto;
   padding: calc(20px + env(safe-area-inset-top, 0px)) max(20px, env(safe-area-inset-right, 0px)) calc(40px + env(safe-area-inset-bottom, 0px)) max(20px, env(safe-area-inset-left, 0px));
 }
 .stage .sheet { box-shadow: none; max-width: 1300px; padding: 0; }
+.stage { touch-action: pan-y; }
+.stage.setmode .sheet { padding-bottom: 5em; }
+.stagenav { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(14px + env(safe-area-inset-bottom, 0px)); display: flex; align-items: center; gap: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 6px; box-shadow: var(--shadow); z-index: 31; max-width: calc(100vw - 32px); }
+.stagenav .btn:disabled { opacity: .35; cursor: default; }
+#stPos { font-size: 13px; color: var(--muted); text-align: center; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#stPos b { color: var(--ink); }
+@media (prefers-reduced-motion: no-preference) {
+  .slide-next { animation: slideNext .22s ease-out; }
+  .slide-prev { animation: slidePrev .22s ease-out; }
+  @keyframes slideNext { from { transform: translateX(40px); opacity: 0; } }
+  @keyframes slidePrev { from { transform: translateX(-40px); opacity: 0; } }
+}
 .stagebar { position: fixed; top: calc(12px + env(safe-area-inset-top, 0px)); right: max(12px, env(safe-area-inset-right, 0px)); display: flex; gap: 6px; z-index: 31; }
 .toast button { margin-left: 10px; background: none; border: 1px solid currentColor; color: inherit; border-radius: 6px; padding: 3px 9px; cursor: pointer; font-weight: 600; }
 .toast { display: flex; align-items: center; max-width: calc(100vw - 32px); position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(20px + env(safe-area-inset-bottom, 0px)); background: var(--ink); color: var(--paper); padding: 9px 16px; border-radius: 8px; z-index: 40; font-weight: 500; }
@@ -338,6 +377,7 @@ details.syntax summary { cursor: pointer; color: var(--muted); padding: 4px 0; }
           <code>&gt; Drums in</code><span>Cue note.</span>
           <code>Key: G</code><span>Also Title, Artist, Tempo, Time, Capo, Feel.</span>
           <code>Click a chord</code><span>in the chart to select it here, then tap a chord above to replace it.</span>
+          <code>Drag a chord</code><span>in the chart to move it to another word or syllable.</span>
           <code>Tab</code><span>Inserts a bar line. Esc then Tab leaves the editor.</span>
         </div>
       </details>
@@ -351,7 +391,27 @@ details.syntax summary { cursor: pointer; color: var(--muted); padding: 4px 0; }
 <div class="scrim" id="scrim" hidden></div>
 
 <aside class="drawer left" id="drawer" hidden aria-label="Song library">
-  <div class="dhead"><h2>Songs</h2><button class="btn icon" id="closeSongs" aria-label="Close library">×</button></div>
+  <div class="dhead">
+    <div class="seg" role="group" aria-label="Library view">
+      <button id="libSongs" aria-pressed="true">Songs</button>
+      <button id="libSets" aria-pressed="false">Sets</button>
+    </div>
+    <button class="btn icon" id="closeSongs" aria-label="Close library">×</button>
+  </div>
+  <div class="pane" id="paneSongs">
+  <details class="find" id="find">
+    <summary>Find chords online</summary>
+    <div class="findbody">
+      <input id="findSong" type="text" placeholder="Song" aria-label="Song title">
+      <input id="findArtist" type="text" placeholder="Artist" aria-label="Artist">
+      <div class="dfoot">
+        <a class="btn" id="findUG" href="https://www.ultimate-guitar.com/" target="_blank" rel="noopener">Ultimate Guitar ↗</a>
+        <a class="btn" id="findGoogle" href="https://www.google.com/" target="_blank" rel="noopener">Google ↗</a>
+      </div>
+      <p class="dnote">Copy the chart from the page that opens, come back, and click below. Chords above the lyrics are bracketed for you.</p>
+      <button class="btn primary" id="pasteNew">Paste as new song</button>
+    </div>
+  </details>
   <button class="btn primary" id="newSong">+ New song</button>
   <input id="filter" type="search" placeholder="Find a song or lyric" aria-label="Find a song">
   <ul class="songs" id="songList"></ul>
@@ -366,6 +426,8 @@ details.syntax summary { cursor: pointer; color: var(--muted); padding: 4px 0; }
     <input type="file" id="importFile" accept=".txt,.cho,.chopro,.chordpro,text/plain" multiple hidden>
   </div>
   <p class="dnote">Songs are saved in this browser. Download a .txt to back one up or move it to another device.</p>
+  </div>
+  <div class="pane" id="paneSets" hidden></div>
 </aside>
 
 <aside class="drawer right" id="fmt" hidden aria-label="Format">
@@ -385,6 +447,11 @@ details.syntax summary { cursor: pointer; color: var(--muted); padding: 4px 0; }
     <button class="btn" id="stClose">Close</button>
   </div>
   <article class="sheet" id="stageChart"></article>
+  <div class="stagenav" id="stageNav" hidden>
+    <button class="btn" id="stPrev" aria-label="Previous song">‹ Prev</button>
+    <span id="stPos" aria-live="polite"></span>
+    <button class="btn" id="stNext" aria-label="Next song">Next ›</button>
+  </div>
 </div>
 <div class="toast" id="toast" hidden></div>
 
@@ -465,21 +532,22 @@ details.syntax summary { cursor: pointer; color: var(--muted); padding: 4px 0; }
   function parseLyricLine(raw, off) {
     const segs = [];
     let last = 0, chord = null;
-    const pushText = text => {
+    const pushText = (text, at) => {
       const words = text.match(/\S*\s*/g).filter(Boolean);
-      if (!words.length) { if (chord) segs.push({ chord, text: "" }); chord = null; return; }
-      words.forEach((w, i) => segs.push({ chord: i === 0 ? chord : null, text: w }));
+      if (!words.length) { if (chord) segs.push({ chord, text: "", pos: off + at }); chord = null; return; }
+      let o = at;
+      words.forEach((w, i) => { segs.push({ chord: i === 0 ? chord : null, text: w, pos: off + o }); o += w.length; });
       chord = null;
     };
     const lead = raw.match(/^\s*/)[0].length;
     for (const m of raw.matchAll(/\[([^\]]*)\]/g)) {
-      const text = raw.slice(Math.max(last, lead), m.index);
-      if (text || chord) pushText(text);
+      const st = Math.max(last, lead), text = raw.slice(st, m.index);
+      if (text || chord) pushText(text, st);
       chord = { t: m[1].trim(), pos: off + m.index + 1 + (m[1].length - m[1].trimStart().length) };
       last = m.index + m[0].length;
     }
-    const tail = raw.slice(Math.max(last, lead)).replace(/\s+$/, "");
-    if (tail || chord) pushText(tail);
+    const st = Math.max(last, lead), tail = raw.slice(st).replace(/\s+$/, "");
+    if (tail || chord) pushText(tail, st);
     return { type: "lyric", segs, plain: !segs.some(s => s.chord) };
   }
 
@@ -582,8 +650,8 @@ details.syntax summary { cursor: pointer; color: var(--muted); padding: 4px 0; }
         if (r.type === "gap") { h += '<div class="gap"></div>'; continue; }
         if (r.type === "note") { h += `<p class="note">${esc(r.text)}</p>`; continue; }
         if (r.type === "lyric") {
-          if (r.plain) { h += `<div class="lyr plain"><span class="w">${esc(r.segs.map(s => s.text).join(""))}</span></div>`; continue; }
-          h += '<div class="lyr">' + r.segs.map(s => `<span class="lseg"><span class="c">${s.chord ? tokHTML(s.chord, nash, key) : ""}</span><span class="w">${esc(s.text)}</span></span>`).join("") + "</div>";
+          if (r.plain) { h += `<div class="lyr plain"><span class="w" data-off="${r.segs[0] ? r.segs[0].pos : 0}">${esc(r.segs.map(s => s.text).join(""))}</span></div>`; continue; }
+          h += '<div class="lyr">' + r.segs.map(s => `<span class="lseg"><span class="c">${s.chord ? tokHTML(s.chord, nash, key) : ""}</span><span class="w" data-off="${s.pos}">${esc(s.text)}</span></span>`).join("") + "</div>";
           continue;
         }
         const n = Math.max(grid, r.bars.length);
@@ -870,7 +938,7 @@ Time: 4/4
 `;
   const STORE = "barline.v1";
   const uid = () => Math.random().toString(36).slice(2, 10);
-  let state = { songs: [], current: null, nash: false, defaultFmt: { ...DEFAULT_FMT } };
+  let state = { songs: [], current: null, nash: false, defaultFmt: { ...DEFAULT_FMT }, sets: [] };
   let storageOk = true;
   function load() {
     try {
@@ -883,6 +951,7 @@ Time: 4/4
       state.current = state.songs[0].id;
     }
     if (!state.songs.find(s => s.id === state.current)) state.current = state.songs[0].id;
+    if (!Array.isArray(state.sets)) state.sets = [];
   }
   let saveT;
   function save() {
@@ -1028,9 +1097,11 @@ Time: 4/4
     }).join("") || '<li class="dnote">No songs match.</li>';
   }
   function openPanel(id) {
-    if (id === "drawer") renderList(); else renderFmt();
+    if (id === "fmt") renderFmt();
+    else if (!$("paneSets").hidden) renderSets();
+    else renderList();
     $(id).hidden = false; $("scrim").hidden = false;
-    if (id === "drawer") $("filter").focus();
+    if (id === "drawer" && $("paneSets").hidden) $("filter").focus();
   }
   function closePanels() { $("drawer").hidden = true; $("fmt").hidden = true; $("scrim").hidden = true; disarm(); }
   let armT;
@@ -1058,18 +1129,42 @@ Time: 4/4
 
   // ---------- stage ----------
   let stageScale = 1.5, wake = null;
-  function renderStage() {
-    const el = $("stageChart"), f = fmtOf(cur());
-    el.innerHTML = chartHTML(ta.value, state.nash, f);
+  let stageSet = null; // { id, i } while playing a set
+  const setById = id => state.sets.find(x => x.id === id);
+  const setSongs = set => set ? set.songs.map(id => state.songs.find(s => s.id === id)).filter(Boolean) : [];
+  const titleOf = s => parseSong(s.text).meta.title || "Untitled";
+  function renderStage(dir) {
+    const el = $("stageChart");
+    let song = cur(), text = ta.value;
+    const list = stageSet ? setSongs(setById(stageSet.id)) : [];
+    if (stageSet && list.length) {
+      stageSet.i = Math.max(0, Math.min(stageSet.i, list.length - 1));
+      song = list[stageSet.i]; text = song.text;
+      const nxt = list[stageSet.i + 1];
+      $("stPos").innerHTML = `<b>${stageSet.i + 1} / ${list.length}</b>${nxt ? " · Next: " + esc(titleOf(nxt)) : " · Last song"}`;
+      $("stPrev").disabled = stageSet.i === 0; $("stNext").disabled = !nxt;
+    }
+    $("stageNav").hidden = !(stageSet && list.length);
+    $("stage").classList.toggle("setmode", !!(stageSet && list.length));
+    const f = fmtOf(song);
+    el.innerHTML = chartHTML(text, state.nash, f);
     applyFmt(el, f, stageScale);
+    if (dir) { el.classList.add(dir > 0 ? "slide-next" : "slide-prev"); }
   }
-  async function openStage() {
+  function stageGo(d) {
+    if (!stageSet) return;
+    const n = setSongs(setById(stageSet.id)).length, i = stageSet.i + d;
+    if (i < 0 || i >= n) return;
+    stageSet.i = i; $("stage").scrollTop = 0; renderStage(d);
+  }
+  async function openStage(set) {
+    stageSet = set && set.id ? { id: set.id, i: set.i || 0 } : null;
     $("stage").hidden = false; renderStage();
     try { await $("stage").requestFullscreen?.(); } catch (e) {}
     try { wake = await navigator.wakeLock?.request("screen"); } catch (e) {}
   }
   function closeStage() {
-    $("stage").hidden = true;
+    $("stage").hidden = true; stageSet = null;
     try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) {}
     try { wake?.release(); } catch (e) {} wake = null;
   }
@@ -1190,6 +1285,7 @@ Time: 4/4
     insert(lead + "[" + v + "]\n");
   });
   chart.addEventListener("click", e => {
+    if (suppressClick) return;
     const c = e.target.closest("[data-pos]"); if (!c) return;
     selectSource(+c.dataset.pos, +c.dataset.len);
   });
@@ -1208,7 +1304,26 @@ Time: 4/4
   $("modeNames").addEventListener("click", () => setNash(false));
   $("modeNums").addEventListener("click", () => setNash(true));
   $("printBtn").addEventListener("click", () => window.print());
-  $("stageBtn").addEventListener("click", openStage);
+  $("stageBtn").addEventListener("click", () => openStage());
+  $("stPrev").addEventListener("click", () => stageGo(-1));
+  $("stNext").addEventListener("click", () => stageGo(1));
+  $("stageChart").addEventListener("animationend", e => e.currentTarget.classList.remove("slide-next", "slide-prev"));
+  let swipe = null;
+  $("stage").addEventListener("pointerdown", e => { if (stageSet && !e.target.closest("button")) swipe = { x: e.clientX, y: e.clientY, t: Date.now() }; });
+  $("stage").addEventListener("pointerup", e => {
+    if (!swipe) return;
+    const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y; swipe = null;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) stageGo(dx < 0 ? 1 : -1);
+  });
+  $("stage").addEventListener("pointercancel", () => swipe = null);
+  document.addEventListener("keydown", e => {
+    if ($("stage").hidden || !stageSet) return;
+    const st = $("stage"), atEnd = st.scrollTop + st.clientHeight >= st.scrollHeight - 4, atTop = st.scrollTop <= 2;
+    if (e.key === "ArrowRight") { e.preventDefault(); stageGo(1); }
+    else if (e.key === "ArrowLeft") { e.preventDefault(); stageGo(-1); }
+    else if (e.key === "PageDown" && atEnd) { e.preventDefault(); stageGo(1); }
+    else if (e.key === "PageUp" && atTop) { e.preventDefault(); stageGo(-1); }
+  });
   $("stClose").addEventListener("click", closeStage);
   $("stUp").addEventListener("click", () => { stageScale = Math.min(3, stageScale + .15); renderStage(); });
   $("stDown").addEventListener("click", () => { stageScale = Math.max(.8, stageScale - .15); renderStage(); });
@@ -1243,7 +1358,9 @@ Time: 4/4
     if (!b.classList.contains("armed")) { b.classList.add("armed"); b.textContent = "Click again to delete"; armT = setTimeout(disarm, 3000); return; }
     disarm();
     const title = parseSong(cur().text).meta.title || "Untitled";
-    state.songs = state.songs.filter(s => s.id !== state.current);
+    const goneId = state.current;
+    state.songs = state.songs.filter(s => s.id !== goneId);
+    state.sets.forEach(st => st.songs = st.songs.filter(id => id !== goneId));
     if (!state.songs.length) addSong(NEW_SONG);
     openSong(state.songs.slice().sort((a, b) => b.updated - a.updated)[0].id);
     renderList(); toast(`Deleted “${title}”`);
@@ -1280,6 +1397,197 @@ Time: 4/4
   });
   $("fmtDefault").addEventListener("click", () => { state.defaultFmt = fmtOf(cur()); save(); toast("New songs will use this format"); });
   $("fmtReset").addEventListener("click", () => { cur().fmt = { ...DEFAULT_FMT }; render(); renderFmt(); save(); toast("Format reset"); });
+
+  // ---------- drag chords in the chart ----------
+  let drag = null, suppressClick = false;
+  function caretAt(x, y) {
+    if (document.caretPositionFromPoint) { const p = document.caretPositionFromPoint(x, y); return p && { node: p.offsetNode, offset: p.offset }; }
+    if (document.caretRangeFromPoint) { const r = document.caretRangeFromPoint(x, y); return r && { node: r.startContainer, offset: r.startOffset }; }
+    return null;
+  }
+  // Where a chord dropped at (x, y) would go: { pos (source offset), x, top, bottom } or null
+  function dropTarget(x, y) {
+    const hit = document.elementFromPoint(x, y);
+    const lyr = hit && hit.closest("#chart .lyr");
+    if (!lyr) return null;
+    const ws = [...lyr.querySelectorAll(".w[data-off]")];
+    if (!ws.length) return null;
+    // the lyric row nearest the pointer (pointer is usually over the chord row just above it)
+    let row = null, bd = Infinity;
+    for (const w of ws) {
+      const r = w.getBoundingClientRect(); if (!r.height) continue;
+      const d = Math.abs((r.top + r.bottom) / 2 - (y + r.height * 0.6));
+      if (d < bd) { bd = d; row = r; }
+    }
+    if (!row) return null;
+    const inRow = ws.filter(w => { const r = w.getBoundingClientRect(); return Math.abs(r.top - row.top) < 3 && r.height; });
+    const first = inRow[0].getBoundingClientRect(), last = inRow[inRow.length - 1].getBoundingClientRect();
+    const cy = (row.top + row.bottom) / 2, cx = Math.max(first.left + 1, Math.min(x, last.right - 1));
+    const c = caretAt(cx, cy);
+    let w = c && (c.node.nodeType === 3 ? c.node.parentElement : c.node);
+    w = w && w.closest && w.closest(".w[data-off]");
+    let offset = c ? c.offset : 0;
+    if (!w || !lyr.contains(w)) { w = cx <= first.left + 2 ? inRow[0] : inRow[inRow.length - 1]; offset = cx <= first.left + 2 ? 0 : w.textContent.length; }
+    if (w.nodeType !== 1) return null;
+    const text = w.textContent;
+    if (c && c.node === w) offset = offset ? text.length : 0;
+    // landing in the gap after a word snaps to the start of the next word
+    let mw = w, pos = +w.dataset.off + offset, mx;
+    if (text.length && offset > 0 && /^\s*$/.test(text.slice(offset)) && /\s$/.test(text)) {
+      const nx = ws[ws.indexOf(w) + 1];
+      if (nx) { mw = nx; pos = +nx.dataset.off; offset = 0; }
+      else { offset = text.replace(/\s+$/, "").length; pos = +w.dataset.off + offset; }
+    }
+    const wr = mw.getBoundingClientRect();
+    if (offset === 0 || !mw.firstChild) mx = wr.left;
+    else {
+      const rg = document.createRange(); rg.setStart(mw.firstChild, Math.min(offset, mw.firstChild.length)); rg.collapse(true);
+      const rr = rg.getClientRects()[0] || rg.getBoundingClientRect(); mx = rr.left || wr.right;
+    }
+    const cRow = mw.previousElementSibling ? mw.previousElementSibling.getBoundingClientRect() : wr;
+    return { pos, x: mx, top: Math.min(cRow.top, wr.top), bottom: wr.bottom };
+  }
+  function moveChord(src, dst) {
+    const v = ta.value, a = v.lastIndexOf("[", src), b = v.indexOf("]", src);
+    if (a < 0 || b < 0 || (dst >= a && dst <= b + 1)) return false;
+    const chunk = v.slice(a, b + 1), rest = v.slice(0, a) + v.slice(b + 1);
+    const t = dst > b ? dst - chunk.length : dst;
+    ta.focus({ preventScroll: true }); ta.setSelectionRange(0, v.length);
+    insert(rest.slice(0, t) + chunk + rest.slice(t));
+    try { ta.setSelectionRange(t + 1, t + chunk.length - 1); } catch (e) {}
+    return true;
+  }
+  function endDrag() {
+    if (!drag) return;
+    drag.ghost && drag.ghost.remove(); drag.mark && drag.mark.remove();
+    drag.el.classList.remove("dragsrc"); document.body.classList.remove("dragging");
+    drag = null;
+  }
+  chart.addEventListener("pointerdown", e => {
+    const c = e.target.closest(".lyr .c [data-pos]");
+    if (!c || e.button > 0) return;
+    drag = { el: c, x: e.clientX, y: e.clientY, id: e.pointerId, active: false, target: null };
+  });
+  window.addEventListener("pointermove", e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (!drag.active) {
+      if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6) return;
+      drag.active = true;
+      drag.ghost = document.createElement("div"); drag.ghost.className = "dragghost"; drag.ghost.innerHTML = drag.el.outerHTML;
+      drag.mark = document.createElement("div"); drag.mark.className = "dropmark"; drag.mark.hidden = true;
+      chart.append(drag.ghost, drag.mark);
+      drag.el.classList.add("dragsrc"); document.body.classList.add("dragging");
+    }
+    e.preventDefault();
+    drag.ghost.style.transform = `translate(${e.clientX}px, ${e.clientY}px) translate(-50%, -120%)`;
+    const t = dropTarget(e.clientX, e.clientY);
+    drag.target = t;
+    if (t) { Object.assign(drag.mark.style, { left: t.x - 1 + "px", top: t.top + "px", height: t.bottom - t.top + "px" }); drag.mark.hidden = false; }
+    else drag.mark.hidden = true;
+  }, { passive: false });
+  window.addEventListener("pointerup", e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (drag.active) {
+      suppressClick = true; setTimeout(() => suppressClick = false, 0);
+      const src = +drag.el.dataset.pos, t = drag.target;
+      endDrag();
+      if (t) moveChord(src, t.pos);
+    } else drag = null;
+  });
+  window.addEventListener("pointercancel", endDrag);
+
+  // ---------- find chords online ----------
+  function updateFindLinks() {
+    const q = [$("findSong").value.trim(), $("findArtist").value.trim()].filter(Boolean).join(" ");
+    $("findUG").href = q ? "https://www.ultimate-guitar.com/search.php?search_type=title&value=" + encodeURIComponent(q) : "https://www.ultimate-guitar.com/";
+    $("findGoogle").href = "https://www.google.com/search?q=" + encodeURIComponent((q ? q + " " : "") + "chords");
+  }
+  ["findSong", "findArtist"].forEach(id => $(id).addEventListener("input", updateFindLinks));
+  [$("findSong"), $("findArtist")].forEach(el => el.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); $("findUG").click(); } }));
+  async function pasteAsNewSong() {
+    const title = $("findSong").value.trim(), artist = $("findArtist").value.trim();
+    const text = NEW_SONG.replace(/^Title: .*$/m, "Title: " + title).replace(/^Artist: .*$/m, "Artist: " + artist);
+    const s = addSong(text); openSong(s.id); closePanels(); setTab("write");
+    let clip = "";
+    try { clip = await navigator.clipboard.readText(); } catch (e) {}
+    ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
+    if (!clip || !clip.trim()) { toast("Press Ctrl+V or ⌘V to paste the chart"); return; }
+    const before = ta.value;
+    const dt = new DataTransfer(); dt.setData("text/plain", clip);
+    ta.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
+    if (ta.value === before) insert(clip.replace(/\r\n?/g, "\n"));
+    $("findSong").value = ""; $("findArtist").value = ""; updateFindLinks();
+  }
+  $("pasteNew").addEventListener("click", pasteAsNewSong);
+
+  // ---------- sets ----------
+  let openSetId = null;
+  function setLibView(v) {
+    $("paneSongs").hidden = v !== "songs"; $("paneSets").hidden = v !== "sets";
+    $("libSongs").setAttribute("aria-pressed", v === "songs"); $("libSets").setAttribute("aria-pressed", v === "sets");
+    if (v === "sets") renderSets(); else renderList();
+  }
+  function renderSets() {
+    const pane = $("paneSets");
+    const set = openSetId && setById(openSetId);
+    if (!set) {
+      openSetId = null;
+      pane.innerHTML = `<button class="btn primary" data-act="newset">+ New set</button>` +
+        (state.sets.length
+          ? `<ul class="songs">${state.sets.map(st => { const l = setSongs(st); return `<li><button data-set="${st.id}"><span class="t">${esc(st.name || "Untitled set")}</span><span class="k">${l.length}</span><span class="a">${esc(l.slice(0, 3).map(titleOf).join(", ") || "No songs yet")}</span></button></li>`; }).join("")}</ul>`
+          : `<p class="setsempty">No sets yet. A set is an ordered list of songs you can swipe through in stage view.</p>`);
+      return;
+    }
+    const list = setSongs(set);
+    const options = state.songs.slice().sort((a, b) => titleOf(a).localeCompare(titleOf(b))).map(s => `<option value="${s.id}">${esc(titleOf(s))}</option>`).join("");
+    pane.innerHTML = `
+      <button class="btn" data-act="back">‹ All sets</button>
+      <input id="setName" value="${esc(set.name)}" aria-label="Set name" placeholder="Set name">
+      <button class="btn primary" data-act="play" ${list.length ? "" : "disabled"}>▶ Play in stage view</button>
+      ${list.length ? `<ol class="setlist">${list.map((s, i) => { const k = songKey(parseSong(s.text)); return `<li><span class="n">${i + 1}</span><button class="st" data-open="${s.id}" title="Open in editor">${esc(titleOf(s))}<small>${k ? esc(keyName(k)) : ""}</small></button><button class="btn icon" data-act="up" data-i="${i}" aria-label="Move up" ${i ? "" : "disabled"}>↑</button><button class="btn icon" data-act="down" data-i="${i}" aria-label="Move down" ${i < list.length - 1 ? "" : "disabled"}>↓</button><button class="btn icon" data-act="remove" data-i="${i}" aria-label="Remove from set">×</button></li>`; }).join("")}</ol>`
+        : `<p class="setsempty">Add songs to this set below.</p>`}
+      <select class="btn" id="setAdd" aria-label="Add a song to this set"><option value="">+ Add a song…</option>${options}</select>
+      <div class="dfoot">
+        <button class="btn" data-act="addcur">+ Add current song</button>
+        <button class="btn danger" data-act="delset">Delete set</button>
+      </div>`;
+  }
+  function setChanged() { save(); renderSets(); }
+  $("libSongs").addEventListener("click", () => setLibView("songs"));
+  $("libSets").addEventListener("click", () => setLibView("sets"));
+  let setArmT;
+  $("paneSets").addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.set) { openSetId = b.dataset.set; renderSets(); return; }
+    if (b.dataset.open) { openSong(b.dataset.open); closePanels(); setTab("write"); return; }
+    const set = setById(openSetId), act = b.dataset.act, i = +b.dataset.i;
+    if (act === "newset") {
+      const st = { id: uid(), name: "New set", songs: [] };
+      state.sets.push(st); openSetId = st.id; setChanged();
+      $("setName").focus(); $("setName").select(); return;
+    }
+    if (act === "back") { openSetId = null; renderSets(); return; }
+    if (!set) return;
+    const ids = setSongs(set).map(s => s.id);
+    if (act === "play") { closePanels(); openStage({ id: set.id }); return; }
+    if (act === "up" && i > 0) { [ids[i - 1], ids[i]] = [ids[i], ids[i - 1]]; set.songs = ids; setChanged(); }
+    if (act === "down" && i < ids.length - 1) { [ids[i + 1], ids[i]] = [ids[i], ids[i + 1]]; set.songs = ids; setChanged(); }
+    if (act === "remove") { ids.splice(i, 1); set.songs = ids; setChanged(); }
+    if (act === "addcur") { set.songs = ids.concat(state.current); setChanged(); toast(`Added “${titleOf(cur())}”`); }
+    if (act === "delset") {
+      if (!b.classList.contains("armed")) { b.classList.add("armed"); b.textContent = "Click again to delete"; clearTimeout(setArmT); setArmT = setTimeout(() => { b.classList.remove("armed"); b.textContent = "Delete set"; }, 3000); return; }
+      state.sets = state.sets.filter(x => x.id !== set.id); openSetId = null; setChanged(); toast(`Deleted set “${set.name || "Untitled set"}”`);
+    }
+  });
+  $("paneSets").addEventListener("change", e => {
+    if (e.target.id !== "setAdd" || !e.target.value) return;
+    const set = setById(openSetId); if (!set) return;
+    set.songs = setSongs(set).map(s => s.id).concat(e.target.value); setChanged();
+  });
+  $("paneSets").addEventListener("input", e => {
+    if (e.target.id !== "setName") return;
+    const set = setById(openSetId); if (set) { set.name = e.target.value; save(); }
+  });
 
   // ---------- boot ----------
   load();
