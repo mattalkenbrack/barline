@@ -895,7 +895,7 @@ body.text-off .desk { display: none; }
   }
   // ---------- convert pasted "chords over lyrics" charts ----------
   const SECTION_WORDS = "intro|verse|pre-?chorus|chorus|post-?chorus|bridge|outro|solo|interlude|instrumental|tag|coda|refrain|hook|breakdown|ending|turnaround|vamp";
-  const SECTION_RE = new RegExp(`^\\[?\\s*((?:${SECTION_WORDS})(?:\\s*\\d+[a-z]?)?)\\s*\\]?\\s*:?\\s*(?:[(\\[]?\\s*(x\\s*\\d+)\\s*[)\\]]?)?\\s*$`, "i");
+  const SECTION_RE = new RegExp(`^\\[?\\s*((?:${SECTION_WORDS})(?:\\s*\\d+[a-z]?)?)\\s*\\]?\\s*:?\\s*(?:[(\\[]?\\s*(x\\s*\\d+|\\d+\\s*x)\\s*[)\\]]?)?\\s*\\.?\\s*$`, "i");
   const SECTION_LEAD_RE = new RegExp(`^\\[?\\s*((?:${SECTION_WORDS})(?:\\s*\\d+[a-z]?)?)\\s*\\]?\\s*:\\s*(.+)$`, "i");
   const cleanTok = t => t.replace(/^\(+|\)+$/g, "").replace(/\*+$/, "");
   function chordTokens(line) {
@@ -928,7 +928,7 @@ body.text-off .desk { display: none; }
       if ((m = t.match(SECTION_RE)) && !/^\[[^\]]+\]$/.test(t)) {
         let name = m[1].replace(/\s+/g, " ").replace(/^./, c => c.toUpperCase());
         if (!/[a-z]/.test(name)) name = titleCase(name);
-        out.push(`[${name}]` + (m[2] ? " " + m[2].replace(/\s+/g, "") : "")); headers++; continue;
+        out.push(`[${name}]` + (m[2] ? " x" + m[2].replace(/\D+/g, "") : "")); headers++; continue;
       }
       if ((m = t.match(SECTION_LEAD_RE)) && chordTokens(m[2])) {
         const name = m[1].replace(/\s+/g, " ").replace(/^./, c => c.toUpperCase());
@@ -1058,6 +1058,41 @@ body.text-off .desk { display: none; }
     return meta.join("\n") + "\n\n" + body;
   }
 
+  // Text where every space became a dot ("With.every.single.breath"), as some PDF viewers copy it.
+  // Chords are placed by measuring widths, because the dots are narrower than letters.
+  function undotChart(text) {
+    const lines = text.replace(/\r\n?/g, "\n").split("\n"), full = lines.filter(l => l.trim());
+    const dotted = full.filter(l => /[^.\s]\.+[^.\s]/.test(l) && !/ \S/.test(l.trim())).length;
+    if (!full.length || dotted < full.length * 0.3) return null;
+    const ctx = document.createElement("canvas").getContext("2d"); ctx.font = "12px Arial, Helvetica, sans-serif";
+    const W = x => ctx.measureText(x).width;
+    const sp = l => l.replace(/\.(?!C\.)/g, " ").replace(/N C /g, "N.C. ").replace(/\s+$/, "");
+    const out = [];
+    for (let i = 0; i < lines.length; i++) {
+      const l = lines[i], plain = sp(l), next = lines[i + 1];
+      const chords = chordTokens(plain);
+      const nextPlain = next != null ? sp(next).trim() : "";
+      if (chords && nextPlain && !chordTokens(nextPlain) && !SECTION_RE.test(nextPlain) && !nextPlain.includes("|")) {
+        const ins = [...l.matchAll(/[^.\s]+/g)].filter(m => parseChord(m[0]) || NC_RE.test(m[0])).map(m => {
+          const x = W(l.slice(0, m.index));
+          let best = next.length, bd = Infinity;
+          for (let k = 0; k <= next.length; k++) { const d = Math.abs(W(next.slice(0, k)) - x); if (d < bd) { bd = d; best = k; } }
+          // a chord one or two letters into a word belongs at the start of that word
+          let k = best; while (k > 0 && /[^.\s]/.test(next[k - 1]) && best - k < 3) k--;
+          if (k < best && (k === 0 || /[.\s]/.test(next[k - 1])) && best - k <= 2) best = k;
+          return { at: best, t: m[0], x };
+        }).sort((a, b) => b.at - a.at || b.x - a.x);
+        let s2 = next;
+        for (const { at, t } of ins) s2 = s2.slice(0, at) + "\u0001" + t + "\u0002" + s2.slice(at);
+        out.push(tidyLyric(sp(s2).replace(/\u0001/g, "[").replace(/\u0002/g, "]")));
+        i++; continue;
+      }
+      if (out.length && SECTION_RE.test(plain.trim()) && out[out.length - 1] !== "") out.push("");
+      out.push(plain.trim());
+    }
+    return out.join("\n");
+  }
+
   // ---------- fill in the song header after a paste ----------
   const HEAD_ORDER = ["title", "artist", "key", "tempo", "time", "capo", "feel", "tuning", "ccli", "copyright", "license"];
   const HEAD_NAME = { title: "Title", artist: "Artist", key: "Key", tempo: "Tempo", time: "Time", capo: "Capo", feel: "Feel", tuning: "Tuning", ccli: "CCLI", copyright: "Copyright", license: "License" };
@@ -1065,6 +1100,8 @@ body.text-off .desk { display: none; }
   const hasChords = text => text.split("\n").some(l => chordTokens(l) || /\[[^\]]+\]/.test(l) && classify(l) === "lyric" || classify(l) === "bars" && /[A-G]/.test(l));
   function titleFromLine(l) {
     const t = l.trim();
+    const bm = t.match(/^(.+?)\s*\[\s*([A-G][#b♯♭]?m?)\s*(?:,\s*(\d+)\s*bpm)?\s*(?:,\s*(\d+\s*\/\s*\d+))?\s*\]$/i);
+    if (bm) return { title: bm[1], artist: "", key: bm[2], tempo: bm[3], time: bm[4] && bm[4].replace(/\s/g, "") };
     if (!t || t.length > 90 || META_RE.test(t) || chordTokens(t) || /[\[|]/.test(t) || SECTION_RE.test(t)) return null;
     let m;
     if ((m = t.match(/^(.+?)\s+(?:chords?|tabs?|lyrics(?: and chords)?|ukulele chords)\s+by\s+(.+)$/i))) return { title: m[1], artist: m[2] };
@@ -1081,7 +1118,9 @@ body.text-off .desk { display: none; }
       if (!t) continue;
       const m = t.match(META_RE);
       if (m) { if (m[2].trim()) vals[metaKey(m[1])] = m[2].trim(); continue; }
-      if (!firstSeen) { firstSeen = true; const tt = titleFromLine(t); if (tt) { vals.title = tt.title.trim(); if (tt.artist) vals.artist = tt.artist.trim(); continue; } }
+      if (!firstSeen) { firstSeen = true; const tt = titleFromLine(t); if (tt) { vals.title = tt.title.trim(); if (tt.artist) vals.artist = tt.artist.trim(); if (tt.key) vals.key = tt.key; if (tt.tempo) vals.tempo = tt.tempo; if (tt.time) vals.time = tt.time; continue; } }
+      const by = t.match(/^\[(.+?)\]\s+by\s+(.+)$/i);
+      if (by && vals.title && !vals.artist) { vals.artist = by[1].trim() + " | " + by[2].trim(); continue; }
       break;
     }
     return { vals, body: lines.slice(i).join("\n") };
@@ -1617,6 +1656,7 @@ Time: 4/4
       }
     }
     else if (raw && /\bKey\s*-\s*[A-G]/.test(raw)) raw = songSelectHeader(raw);
+    if (raw && !/\[[^\]]*\]\S/.test(raw)) { const und = undotChart(raw); if (und) raw = und; }
     if (!raw) return;
     if (/\n/.test(raw.trim())) setTimeout(afterChartPaste, 0);
     const r = convertChordsOverLyrics(raw);
@@ -2382,11 +2422,11 @@ Time: 4/4
     const lib = await loadPdfJs();
     const pdf = await lib.getDocument({ data: await file.arrayBuffer() }).promise;
     const meta = {}, body = [];
-    let copyright = null;
+    let copyright = null, dotted = false;
     for (let pn = 1; pn <= pdf.numPages; pn++) {
       const page = await pdf.getPage(pn), vp = page.getViewport({ scale: 1 }), tc = await page.getTextContent();
       let items = tc.items.filter(it => it.str && it.str.trim()).map(it => ({
-        s: it.str.normalize("NFKC"), x: it.transform[4], base: vp.height - it.transform[5], size: Math.hypot(it.transform[2], it.transform[3]) || 10, w: it.width,
+        s: /^[.\s\/]+$/.test(it.str) && it.str.includes(".") ? it.str.replace(/\./g, " ") : it.str.normalize("NFKC"), raw: it.str.normalize("NFKC"), x: it.transform[4], base: vp.height - it.transform[5], size: Math.hypot(it.transform[2], it.transform[3]) || 10, w: it.width,
       }));
       if (!items.length) items = await ocrPageItems(page); // a picture of a chart: read the text with OCR
       if (!items.length) continue;
@@ -2454,12 +2494,17 @@ Time: 4/4
         } else left.push(r);
       }
       if (pn === 1) parseHeader(tail, meta, bodySize);
-      for (const col of [left, right]) body.push(...rowsToLines(col, bodySize));
+      // charts that use dots as spaces are read as text and lined up by measured width
+      const dottedItems = items.filter(it => /[^.\s]\.+[^.\s]/.test(it.s) && !/ /.test(it.s.trim())).length;
+      if (dottedItems > items.length * 0.15) { for (const col of [left, right]) body.push(...col.map(r => r.items.map(it => it.raw).join("").trim()), ""); dotted = true; }
+      else for (const col of [left, right]) body.push(...rowsToLines(col, bodySize));
     }
     if (copyright) meta.copyright = copyright.replace(/\s+/g, " ").trim();
     const head = [["Title", meta.title], ["Artist", meta.artist], ["Key", meta.key], ["Tempo", meta.tempo], ["Time", meta.time], ["CCLI", meta.ccli], ["Copyright", meta.copyright], ["License", meta.license]]
       .filter(([, v]) => v).map(([k, v]) => k + ": " + v);
-    return (head.length ? head.join("\n") + "\n\n" : "") + body.join("\n").replace(/\n{3,}/g, "\n\n").trim() + "\n";
+    let bodyText = body.join("\n");
+    if (dotted) bodyText = undotChart(bodyText) || bodyText;
+    return (head.length ? head.join("\n") + "\n\n" : "") + bodyText.replace(/\n{3,}/g, "\n\n").trim() + "\n";
   }
   function joinItems(items, size) {
     let s = "", end = null;
@@ -2505,6 +2550,7 @@ Time: 4/4
     const texts = rows.map(r => ({ t: joinItems(r.items, bodySize).trim(), size: r.size }));
     const big = texts.reduce((a, b) => (b.size > a.size ? b : a));
     let tt = titleFromLine(big.t);
+    if (tt && tt.key) { meta.key = tt.key; if (tt.tempo) meta.tempo = tt.tempo; if (tt.time) meta.time = tt.time; }
     if (!tt) { const m = big.t.match(/^(.+?)\s+by\s+(.+)$/i); if (m) tt = { title: m[1], artist: m[2] }; }
     const clean = x => x.replace(/[\s>»|•·*]+$/, "").trim();
     meta.title = clean(tt ? tt.title : big.t);
@@ -2513,6 +2559,8 @@ Time: 4/4
       if (t === big.t) continue;
       const k = t.match(/Key\s*[-:]\s*([A-G][#b♯♭]?m?)/i), tp = t.match(/Tempo\s*[-:]\s*(\d+)/i), tm = t.match(/Time\s*[-:]\s*(\d+\s*\/\s*\d+)/i);
       if (k || tp || tm) { if (k) meta.key = k[1]; if (tp) meta.tempo = tp[1]; if (tm) meta.time = tm[1].replace(/\s/g, ""); continue; }
+      const by = t.match(/^\[(.+?)\]\s+by\s+(.+)$/i);
+      if (by && !meta.artist) { meta.artist = by[1].trim() + " | " + by[2].trim(); continue; }
       if (!meta.artist && !/^\(/.test(t) && !/^(https?:\/\/|www\.)/i.test(t)) meta.artist = t;
     }
   }
@@ -2536,7 +2584,7 @@ Time: 4/4
       const chords = chordRow(r.items, size);
       let m;
       if (!chords && (m = t.match(SECTION_LEAD_RE)) && chordTokens(m[2])) { out.push("", "[" + sectionName(m[1]) + "]", chordTokens(m[2]).map(c => c.chord).join(" ")); continue; }
-      if (!chords && isSectionText(t)) { out.push("", "[" + sectionName(t) + "]"); continue; }
+      if (!chords && isSectionText(t)) { const sm = t.match(SECTION_RE); out.push("", "[" + sectionName(sm ? sm[1] : t) + "]" + (sm && sm[2] ? " x" + sm[2].replace(/\D+/g, "") : "")); continue; }
       if (chords) {
         // a run of chord rows, then the lyric rows under them
         const run = [r]; let j = i + 1;
