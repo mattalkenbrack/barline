@@ -418,7 +418,6 @@ select#setAdd { width: 100%; }
       <div class="ppane" data-pane="insert" hidden>
         <div class="prow ins">
           <button class="btn" id="insBar" title="Bar line (also the Tab key)">| Bar</button>
-          <button class="btn" id="insLine" title="New line">↵ Line</button>
           <button class="btn" id="insRep" title="Repeat the previous bar">% Repeat</button>
           <select class="btn" id="insSec" aria-label="Insert section">
             <option value="">+ Section</option>
@@ -496,7 +495,7 @@ select#setAdd { width: 100%; }
     </div>
   </details>
   <button class="btn primary" id="newSong">+ New song</button>
-  <input id="filter" type="search" placeholder="Find a song or lyric" aria-label="Find a song">
+  <input id="filter" type="search" placeholder="Search library" aria-label="Search library">
   <ul class="songs" id="songList"></ul>
   <div class="dfoot">
     <button class="btn" id="dupSong">Duplicate</button>
@@ -1475,7 +1474,6 @@ Time: 4/4
   $("info").addEventListener("mousedown", e => { if (e.target.closest("[data-field]")) e.preventDefault(); });
   $("info").addEventListener("click", e => { const b = e.target.closest("[data-field]"); if (b) editField(b.dataset.field); });
   $("insBar").addEventListener("click", insertBar);
-  $("insLine").addEventListener("click", () => insert("\n"));
   $("insRep").addEventListener("click", () => { const b = ta.value.slice(0, ta.selectionStart); insert((b && !/\s$/.test(b) ? " " : "") + "% "); });
   $("insSec").addEventListener("change", e => {
     const v = e.target.value; e.target.value = ""; if (!v) return;
