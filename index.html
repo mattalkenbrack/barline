@@ -301,12 +301,7 @@ select#setAdd { width: 100%; }
 .stagenav .btn:disabled { opacity: .35; cursor: default; }
 #stPos { font-size: 13px; color: var(--muted); text-align: center; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #stPos b { color: var(--ink); }
-@media (prefers-reduced-motion: no-preference) {
-  .slide-next { animation: slideNext .22s ease-out; }
-  .slide-prev { animation: slidePrev .22s ease-out; }
-  @keyframes slideNext { from { transform: translateX(40px); opacity: 0; } }
-  @keyframes slidePrev { from { transform: translateX(-40px); opacity: 0; } }
-}
+
 .stagebar { position: fixed; top: calc(12px + env(safe-area-inset-top, 0px)); right: max(12px, env(safe-area-inset-right, 0px)); display: flex; gap: 6px; z-index: 31; }
 .toast button { margin-left: 10px; background: none; border: 1px solid currentColor; color: inherit; border-radius: 6px; padding: 3px 9px; cursor: pointer; font-weight: 600; }
 .toast { display: flex; align-items: center; max-width: calc(100vw - 32px); position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(20px + env(safe-area-inset-bottom, 0px)); background: var(--ink); color: var(--paper); padding: 9px 16px; border-radius: 8px; z-index: 40; font-weight: 500; }
@@ -324,8 +319,8 @@ select#setAdd { width: 100%; }
 }
 @media (max-width: 560px) { .lbl.opt { display: none; } }
 @media (prefers-reduced-motion: no-preference) {
-  .drawer.left { animation: slideL .18s ease-out; }
-  .drawer.right { animation: slideR .18s ease-out; }
+  .drawer.left { animation: slideL .08s ease-out; }
+  .drawer.right { animation: slideR .08s ease-out; }
   @keyframes slideL { from { transform: translateX(-16px); opacity: .6; } }
   @keyframes slideR { from { transform: translateX(16px); opacity: .6; } }
 }
@@ -1249,7 +1244,6 @@ Time: 4/4
       el.scrollLeft = stagePage * stageStep;
     }
     updateStageNav(list);
-    if (dir) { el.classList.add(dir > 0 ? "slide-next" : "slide-prev"); }
   }
   function layoutPages(el, f) {
     const st = $("stage"), cs = getComputedStyle(st);
@@ -1303,8 +1297,7 @@ Time: 4/4
     const p = stagePage + d;
     if (!state.stageFit && p >= 0 && p < stagePages) {
       stagePage = p;
-      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      $("stageChart").scrollTo({ left: p * stageStep, behavior: reduce ? "auto" : "smooth" });
+      $("stageChart").scrollLeft = p * stageStep;
       updateStageNav(stageSet ? setSongs(setById(stageSet.id)) : []);
       return;
     }
@@ -1464,7 +1457,6 @@ Time: 4/4
   $("stageBtn").addEventListener("click", () => openStage());
   $("stPrev").addEventListener("click", () => stageGo(-1));
   $("stNext").addEventListener("click", () => stageGo(1));
-  $("stageChart").addEventListener("animationend", e => e.currentTarget.classList.remove("slide-next", "slide-prev"));
   let swipe = null;
   $("stage").addEventListener("pointerdown", e => { if (!e.target.closest("button")) swipe = { x: e.clientX, y: e.clientY, t: Date.now() }; });
   $("stage").addEventListener("pointerup", e => {
