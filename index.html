@@ -970,12 +970,14 @@ body.text-off .desk { display: none; }
       || el.hasAttribute("data-chord");
     let chordEls = all.filter(chordClass);
     // also: any kind of element (same tag and class) that holds only a chord nearly every time it appears
-    const sig = el => el.tagName + "." + (typeof el.className === "string" ? el.className.trim() : "");
+    // kind of element: tag + class + inline style (browsers often copy styles instead of class names)
+    const sig = el => el.tagName + "." + (typeof el.className === "string" ? el.className.trim() : "") + "." + (el.getAttribute("style") || "").replace(/\s+/g, "");
     const chordCount = {}, total = {};
     all.forEach(el => chordCount[sig(el)] = (chordCount[sig(el)] || 0) + 1);
     doc.body.querySelectorAll("*").forEach(el => { const k = sig(el); if (k in chordCount) total[k] = (total[k] || 0) + 1; });
     for (const k in chordCount) {
-      const named = k.split(".")[1] || /^(B|STRONG)$/.test(k.split(".")[0]);
+      const [tag, cls, sty] = k.split(".");
+      const named = cls || sty || /^(B|STRONG|SUP)$/.test(tag);
       if (named && chordCount[k] >= 3 && chordCount[k] / total[k] >= 0.8) chordEls.push(...all.filter(el => sig(el) === k && !chordEls.includes(el)));
     }
     // keep the outermost chord element of nested ones
@@ -1600,7 +1602,15 @@ Time: 4/4
     let raw = e.clipboardData && e.clipboardData.getData("text/plain");
     const html = e.clipboardData && e.clipboardData.getData("text/html");
     if (html || raw) lastPaste = { plain: raw || "", html: html || "", at: new Date().toISOString() };
-    if (html) { const fromHtml = htmlToChart(html); if (fromHtml) raw = fromHtml; }
+    if (html) {
+      let fromHtml = htmlToChart(html);
+      if (fromHtml) {
+        const first = (raw || "").split("\n").map(l => l.trim()).find(Boolean) || "";
+        const t = first.replace(/\s*SongSelect.*$/i, "").trim();
+        if (t && t.length < 80 && !chordTokens(t) && /^Title:\s*$/m.test(fromHtml) === false && !/^Title:/m.test(fromHtml)) fromHtml = "Title: " + t + "\n" + fromHtml;
+        raw = fromHtml;
+      }
+    }
     else if (raw && /\bKey\s*-\s*[A-G]/.test(raw)) raw = songSelectHeader(raw);
     if (!raw) return;
     if (/\n/.test(raw.trim())) setTimeout(afterChartPaste, 0);
