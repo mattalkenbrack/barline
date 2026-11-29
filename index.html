@@ -570,7 +570,7 @@ body.text-off .desk { display: none; }
     <button class="btn" id="copy">Copy text</button>
     <button class="btn" id="dlSong">Download .txt</button>
     <button class="btn" id="importBtn">Import…</button>
-    <input type="file" id="importFile" accept=".txt,.cho,.chopro,.chordpro,.pro,.crd,.pdf,text/plain,application/pdf" multiple hidden>
+    <input type="file" id="importFile" accept=".txt,.cho,.chopro,.chordpro,.pro,.crd,.onsong,.pdf,.docx,.png,.jpg,.jpeg,.webp,text/plain,application/pdf,image/*" multiple hidden>
   </div>
   <p class="dnote">Songs are saved in this browser. Download a .txt to back one up or move it to another device.</p>
   </div>
@@ -896,7 +896,7 @@ body.text-off .desk { display: none; }
     }).join("\n");
   }
   // ---------- convert pasted "chords over lyrics" charts ----------
-  const SECTION_WORDS = "intro|verse|pre-?chorus|chorus|post-?chorus|bridge|outro|solo|interlude|instrumental|tag|coda|refrain|hook|breakdown|ending|turnaround|vamp";
+  const SECTION_WORDS = "intro|verse|pre[-\\s]?chorus|prechorus|chorus|post[-\\s]?chorus|bridge|outro|solo|interlude|instrumental|inst|tag|coda|refrain|hook|breakdown|ending|turnaround|vamp|link|lift|channel|reprise|rap|spoken|break|pre|outro tag|final chorus|last chorus";
   const SECTION_RE = new RegExp(`^\\[?\\s*((?:${SECTION_WORDS})(?:\\s*\\d+[a-z]?)?)\\s*\\]?\\s*:?\\s*(?:[(\\[]?\\s*(x\\s*\\d+|\\d+\\s*x)\\s*[)\\]]?)?\\s*\\.?\\s*$`, "i");
   const SECTION_LEAD_RE = new RegExp(`^\\[?\\s*((?:${SECTION_WORDS})(?:\\s*\\d+[a-z]?)?)\\s*\\]?\\s*:\\s*(.+)$`, "i");
   const cleanTok = t => t.replace(/^\(+|\)+$/g, "").replace(/\*+$/, "");
@@ -927,8 +927,13 @@ body.text-off .desk { display: none; }
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i], t = line.trim();
       let m;
+      // short labels with a colon: "V1:", "C:", "PC:", "B:"
+      if ((m = t.match(/^(V|Vs|C|Ch|PC|Pre|B|Br|Int|Inst|T|O|E)\s*(\d*)\s*:\s*$/i))) {
+        const full = { v: "Verse", vs: "Verse", c: "Chorus", ch: "Chorus", pc: "Pre-Chorus", pre: "Pre-Chorus", b: "Bridge", br: "Bridge", int: "Interlude", inst: "Instrumental", t: "Tag", o: "Outro", e: "Ending" }[m[1].toLowerCase()];
+        out.push(`[${full}${m[2] ? " " + m[2] : ""}]`); headers++; continue;
+      }
       if ((m = t.match(SECTION_RE)) && !/^\[[^\]]+\]$/.test(t)) {
-        let name = m[1].replace(/\s+/g, " ").replace(/^./, c => c.toUpperCase());
+        let name = m[1].replace(/\s+/g, " ").replace(/^(pre|post)[\s-]?chorus/i, (x, a) => a + "-Chorus").replace(/^prechorus/i, "Pre-Chorus").replace(/^./, c => c.toUpperCase());
         if (!/[a-z]/.test(name)) name = titleCase(name);
         out.push(`[${name}]` + (m[2] ? " x" + m[2].replace(/\D+/g, "") : "")); headers++; continue;
       }
@@ -957,7 +962,7 @@ body.text-off .desk { display: none; }
   }
 
   // ---------- charts copied from a web page (HTML on the clipboard) ----------
-  const BUILD = "2026-11-29.3"; // shown in the ⋯ menu so it's clear which version is running
+  const BUILD = "2026-11-29.4"; // shown in the ⋯ menu so it's clear which version is running
   let lastPaste = null; // kept so it can be saved for troubleshooting
   function htmlToChart(html) {
     let doc;
@@ -1111,6 +1116,8 @@ body.text-off .desk { display: none; }
 
   // Footers, page numbers and arrangement lines found anywhere in pasted or imported text
   function cleanChartText(text) {
+    // Ultimate Guitar markup: [ch]G[/ch], [tab]…[/tab]
+    text = text.replace(/\[ch\]([^\[]*?)\[\/ch\]/gi, "$1").replace(/\[\/?tab\]/gi, "");
     const lines = text.replace(/\r\n?/g, "\n").split("\n"), meta = [];
     const title = (lines.find(l => l.trim()) || "").replace(/\s*\[.*$/, "").trim();
     const out = [];
@@ -1133,6 +1140,22 @@ body.text-off .desk { display: none; }
     }
     if (copyright) meta.push("Copyright: " + copyright);
     return (meta.length ? meta.join("\n") + "\n" : "") + out.join("\n");
+  }
+
+  // Lines before the first section that only repeat the title or artist (many sites print them twice)
+  function dropRepeatedHeader(body, vals) {
+    const norm = x => (x || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    const title = norm(vals.title), artist = norm((vals.artist || "").split("|")[0]);
+    if (!title && !artist) return body;
+    const lines = body.split("\n"), out = [];
+    let inBody = false;
+    for (const l of lines) {
+      const n = norm(l);
+      if (!inBody && (/^\s*\[/.test(l) || chordTokens(l) || SECTION_RE.test(l.trim()))) inBody = true;
+      if (!inBody && n && ((title && (n === title || n.startsWith(title + " "))) || (artist && n.startsWith(artist)))) continue;
+      out.push(l);
+    }
+    return out.join("\n");
   }
 
   // ---------- fill in the song header after a paste ----------
@@ -1160,6 +1183,14 @@ body.text-off .desk { display: none; }
       if (!t) continue;
       const m = t.match(META_RE);
       if (m) { if (m[2].trim()) vals[metaKey(m[1])] = m[2].trim(); continue; }
+      if (!firstSeen && !titleFromLine(t)) {
+        // a short first line followed by a blank line, a section label or song details is the title
+        const after = lines.slice(i + 1).find(x => x.trim()) || "", gap = i + 1 < lines.length && !lines[i + 1].trim();
+        if (t.length <= 60 && !chordTokens(t) && !SECTION_RE.test(t) && !/\[[^\]]+\]/.test(t) && !/[,;:.!?]$/.test(t) && classify(t) !== "bars"
+          && (gap || SECTION_RE.test(after.trim()) || META_RE.test(after.trim()) || /^\[[^\]]+\]$/.test(after.trim()))) {
+          firstSeen = true; vals.title = t; continue;
+        }
+      }
       if (!firstSeen) { firstSeen = true; const tt = titleFromLine(t); if (tt) { vals.title = tt.title.trim(); if (tt.artist) vals.artist = tt.artist.trim(); if (tt.key) vals.key = tt.key; if (tt.tempo) vals.tempo = tt.tempo; if (tt.time) vals.time = tt.time; continue; } }
       const by = t.match(/^\[(.+?)\]\s+by\s+(.+)$/i);
       if (by && vals.title && !vals.artist) { vals.artist = /arrangement|version/i.test(by[1]) ? by[2].trim() : by[1].trim() + " | " + by[2].trim(); continue; }
@@ -1727,7 +1758,7 @@ Time: 4/4
       const { vals, body } = takePastedHeader(pasted);
       // only lift header lines out of the paste when it goes near the top of the song
       const nearTop = !before.split("\n").some(l => l.trim() && !META_RE.test(l.trim()));
-      if (nearTop) { pasted = body; h = fillHeader(before + pasted + after, hadMeta, vals); }
+      if (nearTop) { pasted = dropRepeatedHeader(body, vals); h = fillHeader(before + pasted + after, hadMeta, vals); }
       else h = fillHeader(before + pasted + after, hadMeta, {});
     }
     if (!r.merged && !r.headers && !r.tidied && !h.changes.length) return;
@@ -2203,7 +2234,7 @@ Time: 4/4
 
   // ---------- find chords online ----------
   // ---------- charts on this device ----------
-  const CHART_EXT = /\.(pdf|txt|cho|chopro|chordpro|pro|crd)$/i;
+  const CHART_EXT = /\.(pdf|txt|cho|chopro|chordpro|pro|crd|onsong|docx|png|jpe?g|webp)$/i;
   let localIndex = [], folderHandle = null, folderLabel = "";
   const idb = (() => {
     let dbp;
@@ -2214,7 +2245,7 @@ Time: 4/4
     };
   })();
   const niceName = n => n.replace(CHART_EXT, "").replace(/[_]+/g, " ").replace(/\s+/g, " ").trim();
-  const kindOf = n => /\.pdf$/i.test(n) ? "PDF" : /\.(cho|chopro|chordpro|pro|crd)$/i.test(n) ? "ChordPro" : "Text";
+  const kindOf = n => /\.pdf$/i.test(n) ? "PDF" : /\.(cho|chopro|chordpro|pro|crd)$/i.test(n) ? "ChordPro" : /\.docx$/i.test(n) ? "Word" : /\.(png|jpe?g|webp)$/i.test(n) ? "Image" : "Text";
   async function walk(dir, path, out, depth) {
     if (depth > 5 || out.length > 5000) return;
     for await (const entry of dir.values()) {
@@ -2323,8 +2354,8 @@ Time: 4/4
   function buildSongText(raw, fileName) {
     let t = convertChordsOverLyrics(cleanChartText(raw)).text;
     const { vals, body } = takePastedHeader(t);
-    if (!vals.title && fileName) vals.title = niceName(fileName).replace(/\s+-\s+[A-G][#b]?m?$/, "");
-    t = fillHeader(body.replace(/^\n+/, ""), false, vals).text;
+    if (!vals.title && fileName) vals.title = niceName(fileName).replace(/\s+-\s+[A-G][#b]?m?$/, "").replace(/\s+chords?$/i, "");
+    t = fillHeader(dropRepeatedHeader(body.replace(/^\n+/, ""), vals), false, vals).text;
     return t.replace(/\n{3,}/g, "\n\n");
   }
   // Creates and opens a new song from chart text
@@ -2391,6 +2422,8 @@ Time: 4/4
   }
   async function chartFromFile(file) {
     if (/\.pdf$/i.test(file.name) || file.type === "application/pdf") return pdfToChart(file);
+    if (/\.docx$/i.test(file.name)) return docxToChart(file);
+    if (/\.(png|jpe?g|webp)$/i.test(file.name) || /^image\//.test(file.type)) return imageToChart(file);
     const raw = (await file.text()).replace(/\r\n?/g, "\n");
     return /\{\s*(t|title|soc|start_of_chorus|sov|start_of_verse|c|comment)\s*[:}]/i.test(raw) ? chordProToChart(raw) : raw;
   }
@@ -2451,7 +2484,23 @@ Time: 4/4
         if (!t || wd.confidence < 25) continue;
         if (t.length === 2 && /[A-G]/.test(t[0]) && t[1] === t[0].toLowerCase()) t = t[0]; // bold "C" read as "Cc"
         if (/^[|>»<«•·*©®]+$/.test(t)) continue; // logos and marks
-        items.push({ s: t, x: wd.bbox.x0 / scale, w: (wd.bbox.x1 - wd.bbox.x0) / scale, base: base / scale, size: h * 1.25 / scale });
+        if (t === "0") t = "O"; else if (/^0[a-z']/.test(t)) t = "O" + t.slice(1); // "0 holy night" → "O holy night"
+        // common misreads of chord names: "Brn" → "Bm", "F#im" → "F#m", "Gsus" with odd marks
+        if (!parseChord(t) && /^[A-G]/.test(t)) {
+          for (const fix of [x => x.replace(/rn/g, "m"), x => x.replace(/im$/, "m"), x => x.replace(/[’'`´]/g, ""), x => x.replace(/l$/, "1").replace(/O$/, "0")]) {
+            const f = fix(t); if (f !== t && parseChord(f)) { t = f; break; }
+          }
+        }
+        const x0 = wd.bbox.x0 / scale, w0 = (wd.bbox.x1 - wd.bbox.x0) / scale;
+        // two chords read as one word ("GC") → two chords
+        const two = !parseChord(t) && t.match(/^([A-G][#b]?m?\d?)([A-G][#b]?m?\d?)$/);
+        if (two && parseChord(two[1]) && parseChord(two[2])) {
+          const f = two[1].length / t.length;
+          items.push({ s: two[1], x: x0, w: w0 * f * 0.8, base: base / scale, size: h * 1.25 / scale, ocr: true });
+          items.push({ s: two[2], x: x0 + w0 * f, w: w0 * (1 - f), base: base / scale, size: h * 1.25 / scale, ocr: true, nojoin: true });
+          continue;
+        }
+        items.push({ s: t, x: x0, w: w0, base: base / scale, size: h * 1.25 / scale, ocr: true });
       }
     }
     return items;
@@ -2463,9 +2512,30 @@ Time: 4/4
     return ocrCanvasItems(c, scale);
   }
   const titleCase = t => t.split(/(\s+|-)/).map(w => /\d/.test(w) ? w : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join("");
+  // Word documents: their text, one paragraph per line
+  async function docxToChart(file) {
+    if (!window.mammoth) await loadScript("https://cdn.jsdelivr.net/npm/mammoth@1.6.0/mammoth.browser.min.js");
+    const { value } = await window.mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() });
+    return value.replace(/\r\n?/g, "\n").split("\n\n").join("\n").replace(/\n{3,}/g, "\n\n");
+  }
+  // Photos and screenshots of charts: read like a one-page PDF that is only a picture
+  async function imageToChart(file) {
+    const img = await createImageBitmap(file);
+    // OCR renders pages at 2.5×; size the "page" so that comes out around 2400px wide
+    const k = Math.max(1, Math.min(3, 2400 / img.width)) / 2.5;
+    const page = {
+      getViewport: ({ scale }) => ({ width: img.width * k * scale, height: img.height * k * scale }),
+      getTextContent: async () => ({ items: [] }),
+      render: ({ canvasContext, viewport }) => ({ promise: Promise.resolve(canvasContext.drawImage(img, 0, 0, viewport.width, viewport.height)) }),
+    };
+    return docToChart({ numPages: 1, getPage: async () => page });
+  }
   async function pdfToChart(file) {
     const lib = await loadPdfJs();
     const pdf = await lib.getDocument({ data: await file.arrayBuffer() }).promise;
+    return docToChart(pdf);
+  }
+  async function docToChart(pdf) {
     const meta = {}, body = [];
     let copyright = null, dotted = false;
     for (let pn = 1; pn <= pdf.numPages; pn++) {
@@ -2479,7 +2549,8 @@ Time: 4/4
       // group into rows by baseline (raised extensions like the 7 in C#m7 stay in their chord's row)
       items.sort((a, b) => a.base - b.base || a.x - b.x);
       const rows = [];
-      const small = it => it.size < bodySize * 0.85;
+      // raised extensions are small text; OCR line heights vary too much to tell, so it is skipped there
+      const small = it => !it.ocr && it.size < bodySize * 0.85;
       for (const it of items.filter(i => !small(i))) {
         const r = rows.find(r => Math.abs(r.base - it.base) <= bodySize * 0.5);
         if (r) { r.items.push(it); r.size = Math.max(r.size, it.size); } else rows.push({ base: it.base, size: it.size, items: [it] });
@@ -2492,7 +2563,9 @@ Time: 4/4
           const nextTo = r.items.some(j => j.x < it.x && it.x - (j.x + j.w) < bodySize * 0.6);
           if (nextTo && d >= -it.size * 0.3 && d <= bodySize * 0.9 && d < bd) { bd = d; best = r; }
         }
-        if (best) best.items.push(it); else rows.push({ base: it.base, size: it.size, items: [it] });
+        if (best) { best.items.push(it); continue; }
+        const same = rows.find(r => Math.abs(r.base - it.base) <= bodySize * 0.4);
+        if (same) same.items.push(it); else rows.push({ base: it.base, size: it.size, items: [it] });
       }
       rows.forEach(r => r.items.sort((a, b) => a.x - b.x));
       rows.sort((a, b) => a.base - b.base);
@@ -2564,7 +2637,7 @@ Time: 4/4
     const g = [];
     for (const it of items) {
       const last = g[g.length - 1];
-      if (last && it.x - last.end < size * 0.2 && !/^\s/.test(it.s)) { last.t += it.s.trim(); last.end = it.x + it.w; }
+      if (last && !it.nojoin && it.x - last.end < size * 0.2 && !/^\s/.test(it.s)) { last.t += it.s.trim(); last.end = it.x + it.w; }
       else g.push({ t: it.s.trim(), x: it.x, end: it.x + it.w });
     }
     return g.flatMap(x => { const parts = x.t.split(/\s+/); return parts.length > 1 ? parts.map((t, k) => ({ t, x: x.x + (x.end - x.x) * k / parts.length, end: x.end })) : [x]; });
@@ -2606,7 +2679,7 @@ Time: 4/4
       if (k || tp || tm) { if (k) meta.key = k[1]; if (tp) meta.tempo = tp[1]; if (tm) meta.time = tm[1].replace(/\s/g, ""); continue; }
       const by = t.match(/^\[(.+?)\]\s+by\s+(.+)$/i);
       if (by && !meta.artist) { meta.artist = /arrangement|version/i.test(by[1]) ? by[2].trim() : by[1].trim() + " | " + by[2].trim(); continue; }
-      if (!meta.artist && !/^\(/.test(t) && !/^(https?:\/\/|www\.)/i.test(t)) meta.artist = t;
+      if (!meta.artist && !/^\(/.test(t) && !/^(https?:\/\/|www\.)/i.test(t)) meta.artist = t.replace(/^by\s+/i, "");
     }
   }
   function rowsToLines(rows, size) {
