@@ -271,12 +271,27 @@ details.syntax summary { cursor: pointer; color: var(--muted); padding: 4px 0; }
 .dragghost { position: fixed; left: 0; top: 0; pointer-events: none; z-index: 50; background: var(--paper); border: 1px solid var(--accent); border-radius: 5px; padding: .05em .35em; box-shadow: var(--shadow); font-size: calc(1.15em * var(--cs)); }
 .dropmark { position: fixed; width: 2px; background: var(--accent); pointer-events: none; z-index: 49; border-radius: 1px; }
 .dragsrc { opacity: .25; }
+.dragghost.copying::after { content: "+"; position: absolute; right: -8px; top: -8px; width: 16px; height: 16px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font: 700 12px/16px var(--f-ui); text-align: center; }
 body.dragging, body.dragging * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
 
 /* ---------- find chords ---------- */
 .find { border: 1px solid var(--line); border-radius: 8px; background: var(--paper); }
 .find summary { cursor: pointer; padding: 8px 11px; font-weight: 600; }
 .findbody { display: flex; flex-direction: column; gap: 8px; padding: 0 11px 11px; }
+.autoadd { display: flex; flex-direction: column; gap: 8px; padding: 10px 11px; border: 1px solid var(--accent); border-radius: 8px; background: var(--accent-soft); }
+.autoadd.connected { border-color: var(--line); background: var(--paper); }
+.aa-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.aa-text b { font-size: 13.5px; }
+.autoadd .foldername { white-space: normal; }
+.aa-acts { display: flex; gap: 6px; flex-wrap: wrap; }
+.aa-acts .btn { height: 30px; font-size: 13px; padding: 0 12px; }
+.folderrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.foldername { font-size: 12.5px; color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.foldername b { color: var(--ink); font-weight: 600; }
+.folderrow .btn, .findbody .dfoot .btn { height: 28px; padding: 0 10px; font-size: 12.5px; }
+.sources { max-height: 300px; overflow-y: auto; }
+.sources .acts { display: flex; gap: 4px; }
+.sources .empty-r { padding: 8px; font-size: 12.5px; color: var(--muted); display: block; }
 .sources { list-style: none; margin: 0; padding: 4px; display: flex; flex-direction: column; gap: 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
 .sources li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 6px 6px 6px 8px; border-radius: 6px; }
 .sources li:hover { background: var(--paper); }
@@ -458,7 +473,7 @@ select#setAdd { width: 100%; }
           <code>&gt; Drums in</code><span>Cue note.</span>
           <code>Key: G</code><span>Also Title, Artist, Tempo, Time, Capo, Feel.</span>
           <code>Click a chord</code><span>in the chart to select it here, then tap a chord above to replace it.</span>
-          <code>Drag a chord</code><span>in the chart to move it to another word or syllable.</span>
+          <code>Drag a chord</code><span>in the chart to move it to another word or syllable. Hold Option (Alt) while dropping to copy it instead.</span>
           <code>Tab</code><span>Inserts a bar line. Esc then Tab leaves the editor.</span>
         </div>
       </details>
@@ -480,18 +495,27 @@ select#setAdd { width: 100%; }
     <button class="btn icon" id="closeSongs" aria-label="Close library">×</button>
   </div>
   <div class="pane" id="paneSongs">
+  <div class="autoadd" id="autoadd">
+    <div class="aa-text">
+      <b id="aaTitle">Auto-add your downloaded charts</b>
+      <span class="foldername" id="folderName">Pick the folder where your SongSelect PDFs, ChordPro or text charts are saved. Every chart in it joins your library.</span>
+    </div>
+    <div class="aa-acts">
+      <button class="btn primary" id="pickFolder" type="button">Choose charts folder</button>
+      <button class="btn" id="rescanFolder" type="button" hidden title="Look for new or changed charts">Rescan</button>
+    </div>
+    <input type="file" id="folderInput" webkitdirectory multiple hidden>
+  </div>
   <details class="find" id="find">
-    <summary>Find chords online</summary>
+    <summary>Find charts on this device</summary>
     <div class="findbody">
-      <input id="findSong" type="text" placeholder="Song" aria-label="Song title">
-      <input id="findArtist" type="text" placeholder="Artist" aria-label="Artist">
-      <ul class="sources" id="sources" hidden aria-label="Where to find this chart"></ul>
-      <ol class="steps">
-        <li>Type the song and artist, then <b>Open</b> a source.</li>
-        <li>On that page, select the chart (lyrics and chords) and copy it with <b>Ctrl+C</b> or <b>⌘C</b>.</li>
-        <li>Come back here and click <b>Paste as new song</b>, or click in the editor box and press <b>Ctrl+V</b> or <b>⌘V</b>. Chords are lined up for you.</li>
-      </ol>
-      <button class="btn primary" id="pasteNew">Paste as new song</button>
+      <input id="localQ" type="search" placeholder="Song or artist" aria-label="Search charts on this device">
+      <ul class="sources" id="localResults" hidden aria-label="Charts on this device"></ul>
+      <p class="dnote" id="localHint">Choose a charts folder above to search the charts on this device.</p>
+      <div class="dfoot">
+        <button class="btn" id="pasteNew" type="button" title="Create a song from a chart you copied elsewhere">Paste as new song</button>
+        <a class="btn" id="webSearch" href="https://www.google.com/search?q=chord+chart" target="_blank" rel="noopener">Search online ↗</a>
+      </div>
     </div>
   </details>
   <button class="btn primary" id="newSong">+ New song</button>
@@ -505,7 +529,7 @@ select#setAdd { width: 100%; }
     <button class="btn" id="copy">Copy text</button>
     <button class="btn" id="dlSong">Download .txt</button>
     <button class="btn" id="importBtn">Import…</button>
-    <input type="file" id="importFile" accept=".txt,.cho,.chopro,.chordpro,text/plain" multiple hidden>
+    <input type="file" id="importFile" accept=".txt,.cho,.chopro,.chordpro,.pro,.crd,.pdf,text/plain,application/pdf" multiple hidden>
   </div>
   <p class="dnote">Songs are saved in this browser. Download a .txt to back one up or move it to another device.</p>
   </div>
@@ -1196,6 +1220,7 @@ Time: 4/4
     const s = cur(); if (!s) return;
     s.text = ta.value; s.updated = Date.now();
     if (s.draft && s.text.trim() && s.text !== NEW_SONG) delete s.draft;
+    if (s.source) s.source.clean = false;
     schedule(); save();
   }
   function transpose(n) { setText(transposeText(ta.value, n)); toast(n > 0 ? "Up a semitone" : "Down a semitone"); }
@@ -1563,7 +1588,8 @@ Time: 4/4
     if (!b.classList.contains("armed")) { b.classList.add("armed"); b.textContent = "Click again to delete"; armT = setTimeout(disarm, 3000); return; }
     disarm();
     const title = parseSong(cur().text).meta.title || "Untitled";
-    const goneId = state.current;
+    const goneId = state.current, goneSrc = cur().source;
+    if (goneSrc) state.ignoredFiles = [...new Set([...(state.ignoredFiles || []), goneSrc.file])];
     state.songs = state.songs.filter(s => s.id !== goneId);
     state.sets.forEach(st => st.songs = st.songs.filter(id => id !== goneId));
     if (!state.songs.length) addSong("").draft = true;
@@ -1584,10 +1610,10 @@ Time: 4/4
   $("importBtn").addEventListener("click", () => $("importFile").click());
   $("importFile").addEventListener("change", async e => {
     const files = [...e.target.files]; if (!files.length) return;
-    let last;
-    for (const f of files) last = addSong((await f.text()).replace(/\r\n?/g, "\n"));
+    let n = 0;
+    for (const f of files) { try { importChartText(await chartFromFile(f), f.name); n++; } catch (err) { toast(`Couldn't read ${f.name}`); } }
     e.target.value = "";
-    openSong(last.id); renderList(); toast(files.length === 1 ? "Imported 1 song" : `Imported ${files.length} songs`);
+    renderList(); if (n) toast(n === 1 ? "Imported 1 song" : `Imported ${n} songs`);
   });
 
   $("fmtControls").addEventListener("click", e => {
@@ -1652,10 +1678,17 @@ Time: 4/4
     const cRow = mw.previousElementSibling ? mw.previousElementSibling.getBoundingClientRect() : wr;
     return { pos, x: mx, top: Math.min(cRow.top, wr.top), bottom: wr.bottom };
   }
-  function moveChord(src, dst) {
+  function moveChord(src, dst, copy) {
     const v = ta.value, a = v.lastIndexOf("[", src), b = v.indexOf("]", src);
     if (a < 0 || b < 0 || (dst >= a && dst <= b + 1)) return false;
-    const chunk = v.slice(a, b + 1), rest = v.slice(0, a) + v.slice(b + 1);
+    const chunk = v.slice(a, b + 1);
+    if (copy) {
+      ta.focus({ preventScroll: true }); ta.setSelectionRange(0, v.length);
+      insert(v.slice(0, dst) + chunk + v.slice(dst));
+      try { ta.setSelectionRange(dst + 1, dst + chunk.length - 1); } catch (e) {}
+      return true;
+    }
+    const rest = v.slice(0, a) + v.slice(b + 1);
     const t = dst > b ? dst - chunk.length : dst;
     ta.focus({ preventScroll: true }); ta.setSelectionRange(0, v.length);
     insert(rest.slice(0, t) + chunk + rest.slice(t));
@@ -1685,6 +1718,8 @@ Time: 4/4
     }
     e.preventDefault();
     drag.ghost.style.transform = `translate(${e.clientX}px, ${e.clientY}px) translate(-50%, -120%)`;
+    drag.copy = e.altKey;
+    drag.ghost.classList.toggle("copying", e.altKey); drag.el.classList.toggle("dragsrc", !e.altKey);
     const t = dropTarget(e.clientX, e.clientY);
     drag.target = t;
     if (t) { Object.assign(drag.mark.style, { left: t.x - 1 + "px", top: t.top + "px", height: t.bottom - t.top + "px" }); drag.mark.hidden = false; }
@@ -1694,31 +1729,376 @@ Time: 4/4
     if (!drag || e.pointerId !== drag.id) return;
     if (drag.active) {
       suppressClick = true; setTimeout(() => suppressClick = false, 0);
-      const src = +drag.el.dataset.pos, t = drag.target;
+      const src = +drag.el.dataset.pos, t = drag.target, copy = e.altKey || drag.copy;
       endDrag();
-      if (t) moveChord(src, t.pos);
+      if (t) moveChord(src, t.pos, copy);
     } else drag = null;
   });
   window.addEventListener("pointercancel", endDrag);
 
   // ---------- find chords online ----------
-  // Places to look for a chart; each opens that site's results for the song in a new tab
-  const SOURCES = [
-    { name: "Ultimate Guitar", note: "User-made charts", url: q => "https://www.ultimate-guitar.com/search.php?search_type=title&value=" + encodeURIComponent(q) },
-    { name: "SongSelect (CCLI)", note: "Official charts, needs an account", url: q => "https://www.google.com/search?q=" + encodeURIComponent(q + " site:songselect.ccli.com") },
-    { name: "Worship Together", note: "Free worship charts", url: q => "https://www.google.com/search?q=" + encodeURIComponent(q + " chord chart site:worshiptogether.com") },
-    { name: "E-Chords", note: "Many genres", url: q => "https://www.google.com/search?q=" + encodeURIComponent(q + " site:e-chords.com") },
-    { name: "Search the web", note: "Google results", url: q => "https://www.google.com/search?q=" + encodeURIComponent(q + " chords") },
-  ];
-  function updateFindLinks() {
-    const q = [$("findSong").value.trim(), $("findArtist").value.trim()].filter(Boolean).join(" ");
-    const box = $("sources");
-    box.hidden = !q;
-    if (!q) { box.innerHTML = ""; return; }
-    box.innerHTML = SOURCES.map(src => `<li><span class="sn">${esc(src.name)}<span class="sd">${esc(src.note)}</span></span><a class="btn" href="${esc(src.url(q))}" target="_blank" rel="noopener" aria-label="Open ${esc(src.name)} results for ${esc(q)}">Open ↗</a></li>`).join("");
+  // ---------- charts on this device ----------
+  const CHART_EXT = /\.(pdf|txt|cho|chopro|chordpro|pro|crd)$/i;
+  let localIndex = [], folderHandle = null, folderLabel = "";
+  const idb = (() => {
+    let dbp;
+    const open = () => dbp || (dbp = new Promise((res, rej) => { const r = indexedDB.open("barline", 1); r.onupgradeneeded = () => r.result.createObjectStore("kv"); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }));
+    return {
+      get: k => open().then(db => new Promise((res, rej) => { const q = db.transaction("kv").objectStore("kv").get(k); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); })),
+      set: (k, v) => open().then(db => new Promise((res, rej) => { const t = db.transaction("kv", "readwrite"); t.objectStore("kv").put(v, k); t.oncomplete = res; t.onerror = () => rej(t.error); })),
+    };
+  })();
+  const niceName = n => n.replace(CHART_EXT, "").replace(/[_]+/g, " ").replace(/\s+/g, " ").trim();
+  const kindOf = n => /\.pdf$/i.test(n) ? "PDF" : /\.(cho|chopro|chordpro|pro|crd)$/i.test(n) ? "ChordPro" : "Text";
+  async function walk(dir, path, out, depth) {
+    if (depth > 5 || out.length > 5000) return;
+    for await (const entry of dir.values()) {
+      if (entry.kind === "file" && CHART_EXT.test(entry.name)) out.push({ name: entry.name, path, getFile: () => entry.getFile() });
+      else if (entry.kind === "directory" && !entry.name.startsWith(".")) await walk(entry, path ? path + "/" + entry.name : entry.name, out, depth + 1);
+    }
   }
-  ["findSong", "findArtist"].forEach(id => $(id).addEventListener("input", updateFindLinks));
-  [$("findSong"), $("findArtist")].forEach(el => el.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); const a = $("sources").querySelector("a"); if (a) a.click(); } }));
+  function setFolderLabel(text) { $("folderName").innerHTML = text; }
+  function setFolderState(mode, name) {
+    const box = $("autoadd");
+    box.classList.toggle("connected", mode === "connected");
+    $("aaTitle").textContent = mode === "connected" ? "Charts folder: " + name : mode === "reconnect" ? "Charts folder: " + name : "Auto-add your downloaded charts";
+    $("pickFolder").textContent = mode === "connected" ? "Change" : mode === "reconnect" ? "Reconnect" : "Choose charts folder";
+    $("pickFolder").classList.toggle("primary", mode !== "connected");
+    $("rescanFolder").hidden = mode !== "connected" || !folderHandle;
+    $("localHint").textContent = mode === "connected" ? "" : "Choose a charts folder above to search the charts on this device.";
+  }
+  async function indexFolder(handle) {
+    setFolderLabel("Reading folder…");
+    const out = []; await walk(handle, "", out, 0);
+    localIndex = out; folderHandle = handle; folderLabel = handle.name;
+    setFolderState("connected", handle.name);
+    lastScan = Date.now();
+    await syncLibrary(handle.name);
+  }
+  async function pickFolder() {
+    if (window.showDirectoryPicker) {
+      try {
+        const h = await window.showDirectoryPicker({ id: "barline-charts", mode: "read" });
+        try { await idb.set("folder", h); } catch (e) {}
+        await indexFolder(h);
+      } catch (e) { if (e && e.name !== "AbortError") toast("Couldn't open that folder"); }
+    } else $("folderInput").click();
+  }
+  $("pickFolder").addEventListener("click", async () => {
+    // a remembered folder may only need permission again
+    if (folderHandle && !localIndex.length && folderHandle.requestPermission) {
+      try { if (await folderHandle.requestPermission({ mode: "read" }) === "granted") return indexFolder(folderHandle); } catch (e) {}
+    }
+    pickFolder();
+  });
+  $("folderInput").addEventListener("change", e => {
+    const files = [...e.target.files].filter(f => CHART_EXT.test(f.name));
+    localIndex = files.map(f => ({ name: f.name, path: (f.webkitRelativePath || "").split("/").slice(1, -1).join("/"), getFile: async () => f }));
+    const top = (files[0] && files[0].webkitRelativePath || "").split("/")[0] || "Chosen files";
+    setFolderState("connected", top);
+    e.target.value = ""; syncLibrary(top);
+  });
+  let lastScan = 0;
+  $("rescanFolder").addEventListener("click", () => { if (folderHandle) indexFolder(folderHandle); });
+  async function restoreFolder() {
+    // already connected: look for new charts at most once a minute
+    if (folderHandle && localIndex.length) { if (Date.now() - lastScan > 60000 && !syncing) { try { if (await folderHandle.queryPermission({ mode: "read" }) === "granted") indexFolder(folderHandle); } catch (e) {} } return; }
+    if (!window.showDirectoryPicker || folderHandle) return;
+    try {
+      const h = await idb.get("folder"); if (!h) return;
+      folderHandle = h;
+      if (await h.queryPermission({ mode: "read" }) === "granted") await indexFolder(h);
+      else { setFolderState("reconnect", h.name); setFolderLabel("Click Reconnect to let Barline read this folder again and add any new charts."); }
+    } catch (e) {}
+  }
+  function renderLocal() {
+    const box = $("localResults"), q = $("localQ").value.trim().toLowerCase();
+    if (!localIndex.length) { box.hidden = true; $("localHint").hidden = false; return; }
+    $("localHint").hidden = true;
+    const words = q.split(/[\s_\-]+/).filter(Boolean);
+    let list = localIndex.map((f, i) => ({ f, i, hay: (niceName(f.name) + " " + f.path).toLowerCase().replace(/[_\-]+/g, " ") }))
+      .filter(x => words.every(w => x.hay.includes(w)));
+    list.sort((a, b) => (words.length && b.hay.startsWith(words[0])) - (words.length && a.hay.startsWith(words[0])) || niceName(a.f.name).localeCompare(niceName(b.f.name)));
+    box.hidden = false;
+    box.innerHTML = list.length ? list.slice(0, 50).map(({ f, i }) => `<li><span class="sn">${esc(niceName(f.name))}<span class="sd">${esc(kindOf(f.name))}${f.path ? " · " + esc(f.path) : ""}</span></span><span class="acts"><button class="btn primary" data-add="${i}" type="button">${songForFile(f) ? "Open" : "Add"}</button><button class="btn" data-copy="${i}" type="button">Copy</button></span></li>`).join("")
+      + (list.length > 50 ? `<li><span class="empty-r">${list.length - 50} more. Type more of the name to narrow it down.</span></li>` : "")
+      : `<li><span class="empty-r">No charts in this folder match “${esc(q)}”.</span></li>`;
+  }
+  $("localQ").addEventListener("input", () => {
+    renderLocal();
+    const q = $("localQ").value.trim();
+    $("webSearch").href = "https://www.google.com/search?q=" + encodeURIComponent((q ? q + " " : "") + "chord chart");
+  });
+  $("openSongs").addEventListener("click", () => restoreFolder());
+  $("localResults").addEventListener("click", async e => {
+    const add = e.target.closest("[data-add]"), copy = e.target.closest("[data-copy]");
+    if (!add && !copy) return;
+    const entry = localIndex[+(add || copy).dataset[add ? "add" : "copy"]];
+    if (copy) {
+      // start the clipboard write inside the click so the browser allows it
+      const textP = entry.getFile().then(chartFromFile);
+      try {
+        if (window.ClipboardItem && navigator.clipboard.write) await navigator.clipboard.write([new ClipboardItem({ "text/plain": textP.then(t => new Blob([t], { type: "text/plain" })) })]);
+        else await navigator.clipboard.writeText(await textP);
+        toast("Copied. Click in the editor and press Ctrl+V or ⌘V to paste.");
+      } catch (err) { toast("Couldn't copy. Use Add instead."); }
+      return;
+    }
+    const have = songForFile(entry);
+    if (have) { openSong(have.id); closePanels(); setTab("write"); return; }
+    try {
+      const file = await entry.getFile();
+      const s = addImported(entry, file, buildSongText(await chartFromFile(file), file.name));
+      state.ignoredFiles = (state.ignoredFiles || []).filter(k => k !== fileKey(entry));
+      openSong(s.id); closePanels(); setTab("write"); save(); toast(`Added “${titleOf(s)}”`);
+    } catch (err) { toast("Couldn't read that file: " + (err && err.message ? err.message : "unknown error")); }
+  });
+
+  // Chart text → Barline song text: bracket chords, tidy spacing, fill in the header
+  function buildSongText(raw, fileName) {
+    let t = convertChordsOverLyrics(raw).text;
+    const { vals, body } = takePastedHeader(t);
+    if (!vals.title && fileName) vals.title = niceName(fileName).replace(/\s+-\s+[A-G][#b]?m?$/, "");
+    t = fillHeader(body.replace(/^\n+/, ""), false, vals).text;
+    return t.replace(/\n{3,}/g, "\n\n");
+  }
+  // Creates and opens a new song from chart text
+  function importChartText(text, fileName) {
+    const s = addSong(buildSongText(text, fileName));
+    openSong(s.id);
+    return s;
+  }
+  // ---------- keep the library in step with the charts folder ----------
+  const fileKey = e => (e.path ? e.path + "/" : "") + e.name;
+  const songForFile = e => state.songs.find(s => s.source && s.source.file === fileKey(e));
+  function addImported(entry, file, text) {
+    const s = addSong(text);
+    s.source = { file: fileKey(entry), mod: file.lastModified || 0, clean: true };
+    s.updated = file.lastModified || Date.now();
+    return s;
+  }
+  let syncing = false;
+  async function syncLibrary(label) {
+    if (syncing) return; syncing = true;
+    const ignored = new Set(state.ignoredFiles || []);
+    let added = 0, updated = 0, failed = 0, done = 0;
+    const total = localIndex.length;
+    for (const entry of localIndex) {
+      done++;
+      if (done % 3 === 0 || done === total) setFolderLabel(`Adding to your library… ${done} / ${total}`);
+      const key = fileKey(entry);
+      if (ignored.has(key)) continue;
+      try {
+        const have = songForFile(entry);
+        const file = await entry.getFile();
+        if (have) {
+          if (have.source.clean && file.lastModified > have.source.mod) {
+            have.text = buildSongText(await chartFromFile(file), file.name); have.source.mod = file.lastModified; have.updated = Date.now(); updated++;
+            if (have.id === state.current) ta.value = have.text;
+          }
+          continue;
+        }
+        addImported(entry, file, buildSongText(await chartFromFile(file), file.name)); added++;
+      } catch (err) { failed++; }
+    }
+    syncing = false;
+    setFolderLabel(`${total} chart${total === 1 ? "" : "s"} · all in your library`);
+    save(); renderList(); renderLocal(); render();
+    const parts = [];
+    if (added) parts.push(`added ${added} chart${added === 1 ? "" : "s"}`);
+    if (updated) parts.push(`updated ${updated}`);
+    if (failed) parts.push(`${failed} couldn't be read`);
+    toast(parts.length ? (label + ": " + parts.join(", ")).replace(/: a/, ": A") : `${label}: library is up to date`);
+  }
+  async function chartFromFile(file) {
+    if (/\.pdf$/i.test(file.name) || file.type === "application/pdf") return pdfToChart(file);
+    const raw = (await file.text()).replace(/\r\n?/g, "\n");
+    return /\{\s*(t|title|soc|start_of_chorus|sov|start_of_verse|c|comment)\s*[:}]/i.test(raw) ? chordProToChart(raw) : raw;
+  }
+  function chordProToChart(raw) {
+    const out = [], meta = [];
+    const map = { t: "Title", title: "Title", st: "Artist", subtitle: "Artist", artist: "Artist", composer: "Artist", key: "Key", tempo: "Tempo", time: "Time", capo: "Capo", copyright: "Copyright", ccli: "CCLI" };
+    for (const line of raw.split("\n")) {
+      const m = line.trim().match(/^\{\s*([a-z_]+)\s*(?::\s*(.*?))?\s*\}$/i);
+      if (!m) { out.push(line); continue; }
+      const d = m[1].toLowerCase(), v = (m[2] || "").trim();
+      if (map[d]) { if (!meta.some(x => x.startsWith(map[d] + ":"))) meta.push(map[d] + ": " + v); }
+      else if (/^(c|comment|ci|comment_italic|cb)$/.test(d)) out.push("> " + v);
+      else if (/^(soc|start_of_chorus)$/.test(d)) out.push("", "[" + (v || "Chorus") + "]");
+      else if (/^(sov|start_of_verse)$/.test(d)) out.push("", "[" + (v || "Verse") + "]");
+      else if (/^(sob|start_of_bridge)$/.test(d)) out.push("", "[" + (v || "Bridge") + "]");
+      else if (/^(sot|start_of_tab)$/.test(d)) out.push("", "[" + (v || "Tab") + "]");
+      else if (/^start_of_(\w+)$/.test(d)) out.push("", "[" + (v || d.slice(9).replace(/^./, c => c.toUpperCase())) + "]");
+      else if (/^(eoc|eov|eob|eot|end_of_\w+)$/.test(d)) out.push("");
+    }
+    return (meta.length ? meta.join("\n") + "\n\n" : "") + out.join("\n").replace(/\n{3,}/g, "\n\n").trim() + "\n";
+  }
+
+  // ---------- PDF charts (SongSelect and other chords-over-lyrics PDFs) ----------
+  let pdfLib = null;
+  function loadPdfJs() {
+    if (pdfLib) return pdfLib;
+    return pdfLib = new Promise((res, rej) => {
+      const sc = document.createElement("script");
+      sc.src = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
+      sc.onload = () => { window.pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"; res(window.pdfjsLib); };
+      sc.onerror = () => { pdfLib = null; rej(new Error("the PDF reader didn't load (are you offline?)")); };
+      document.head.appendChild(sc);
+    });
+  }
+  const titleCase = t => t.split(/(\s+|-)/).map(w => /\d/.test(w) ? w : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join("");
+  async function pdfToChart(file) {
+    const lib = await loadPdfJs();
+    const pdf = await lib.getDocument({ data: await file.arrayBuffer() }).promise;
+    const meta = {}, body = [];
+    let copyright = null;
+    for (let pn = 1; pn <= pdf.numPages; pn++) {
+      const page = await pdf.getPage(pn), vp = page.getViewport({ scale: 1 }), tc = await page.getTextContent();
+      const items = tc.items.filter(it => it.str && it.str.trim()).map(it => ({
+        s: it.str.normalize("NFKC"), x: it.transform[4], base: vp.height - it.transform[5], size: Math.hypot(it.transform[2], it.transform[3]) || 10, w: it.width,
+      }));
+      if (!items.length) continue;
+      const sizes = items.map(i => i.size).sort((a, b) => a - b), bodySize = sizes[Math.floor(sizes.length / 2)];
+      // group into rows by baseline (raised extensions like the 7 in C#m7 stay in their chord's row)
+      items.sort((a, b) => a.base - b.base || a.x - b.x);
+      const rows = [];
+      const small = it => it.size < bodySize * 0.85;
+      for (const it of items.filter(i => !small(i))) {
+        const r = rows.find(r => Math.abs(r.base - it.base) <= bodySize * 0.5);
+        if (r) { r.items.push(it); r.size = Math.max(r.size, it.size); } else rows.push({ base: it.base, size: it.size, items: [it] });
+      }
+      for (const it of items.filter(small)) {
+        // raised extensions (7, 2, sus, (4)) sit a little above their chord's baseline
+        let best = null, bd = Infinity;
+        for (const r of rows) {
+          const d = r.base - it.base;
+          const nextTo = r.items.some(j => j.x < it.x && it.x - (j.x + j.w) < bodySize * 0.6);
+          if (nextTo && d >= -it.size * 0.3 && d <= bodySize * 0.9 && d < bd) { bd = d; best = r; }
+        }
+        if (best) best.items.push(it); else rows.push({ base: it.base, size: it.size, items: [it] });
+      }
+      rows.forEach(r => r.items.sort((a, b) => a.x - b.x));
+      rows.sort((a, b) => a.base - b.base);
+      // two-column layout?
+      const mid = vp.width / 2;
+      const crosses = it => it.x < mid - 4 && it.x + it.w > mid + 4;
+      const rightCount = items.filter(it => it.x > mid + 4).length;
+      const twoCol = rightCount > items.length * 0.15 && rows.filter(r => r.items.some(crosses)).length < rows.length * 0.25;
+      const footerRe = /^(CCLI Song|CCLI Licen[cs]e|©|For use solely|\(c\)\s)/i;
+      const rowText = r => joinItems(r.items, bodySize);
+      // page 1 header: rows above the first section label or chord row
+      const isSectionRow = r => { const t = rowText(r).trim(); return t.length <= 30 && /[A-Z]/.test(t) && !/[a-z]/.test(t) && !chordRow(r.items, bodySize); };
+      const firstBody = rows.find(r => isSectionRow(r) || chordRow(r.items, bodySize));
+      const headTop = firstBody ? firstBody.base - bodySize * 0.6 : Infinity;
+      const left = [], right = [], tail = [];
+      for (const r of rows) {
+        const t = rowText(r).trim();
+        if (footerRe.test(t) || (copyright !== null && !/^(For use|CCLI)/i.test(t) && r.items.some(crosses) && !chordRow(r.items, bodySize))) {
+          if (/^CCLI Song\s*#?\s*(\d+)/i.test(t)) meta.ccli = t.match(/(\d+)/)[1];
+          else if (/^CCLI Licen[cs]e\s*#?\s*(\d+)/i.test(t)) meta.license = t.match(/(\d+)/)[1];
+          else if (/^(©|\(c\))/i.test(t)) copyright = t.replace(/^(©|\(c\))\s*/i, "");
+          else if (copyright !== null && !/^For use/i.test(t)) copyright += " " + t;
+          continue;
+        }
+        if (r.base < headTop) {
+          if (pn === 1) tail.push(r); // header candidates
+          else if (/\s-\s\d+$/.test(t) || r.size < bodySize * 0.9) continue; // page number
+          else (twoCol && r.items[0].x > mid + 4 ? right : left).push(r);
+          continue;
+        }
+        if (twoCol && !r.items.some(crosses)) {
+          const L = r.items.filter(it => it.x < mid), R = r.items.filter(it => it.x >= mid);
+          if (L.length) left.push({ ...r, items: L });
+          if (R.length) right.push({ ...r, items: R });
+        } else left.push(r);
+      }
+      if (pn === 1) parseHeader(tail, meta, bodySize);
+      for (const col of [left, right]) body.push(...rowsToLines(col, bodySize));
+    }
+    if (copyright) meta.copyright = copyright.replace(/\s+/g, " ").trim();
+    const head = [["Title", meta.title], ["Artist", meta.artist], ["Key", meta.key], ["Tempo", meta.tempo], ["Time", meta.time], ["CCLI", meta.ccli], ["Copyright", meta.copyright], ["License", meta.license]]
+      .filter(([, v]) => v).map(([k, v]) => k + ": " + v);
+    return (head.length ? head.join("\n") + "\n\n" : "") + body.join("\n").replace(/\n{3,}/g, "\n\n").trim() + "\n";
+  }
+  function joinItems(items, size) {
+    let s = "", end = null;
+    for (const it of items) {
+      if (end !== null && it.x - end > size * 0.15 && !/\s$/.test(s) && !/^\s/.test(it.s)) s += " ";
+      s += it.s; end = it.x + it.w;
+    }
+    return s.replace(/\s+/g, " ");
+  }
+  // Chord groups in a row: pieces closer than a small gap join (C#m + 7 → C#m7)
+  function chordGroups(items, size) {
+    const g = [];
+    for (const it of items) {
+      const last = g[g.length - 1];
+      if (last && it.x - last.end < size * 0.2 && !/^\s/.test(it.s)) { last.t += it.s.trim(); last.end = it.x + it.w; }
+      else g.push({ t: it.s.trim(), x: it.x, end: it.x + it.w });
+    }
+    return g.flatMap(x => { const parts = x.t.split(/\s+/); return parts.length > 1 ? parts.map((t, k) => ({ t, x: x.x + (x.end - x.x) * k / parts.length, end: x.end })) : [x]; });
+  }
+  function chordRow(items, size) {
+    const g = chordGroups(items, size);
+    let real = 0, inParen = false;
+    for (const x of g) {
+      if (!inParen && (parseChord(x.t) || NC_RE.test(x.t))) { real++; continue; }
+      if (inParen || x.t.startsWith("(")) { x.note = true; inParen = !/\)$/.test(x.t) || (inParen && !x.t.includes(")")); if (/\)$/.test(x.t)) inParen = false; continue; }
+      if (/^(\||x\d+|%|\/)$/i.test(x.t)) continue;
+      return null;
+    }
+    return real ? g : null;
+  }
+  function parseHeader(rows, meta, bodySize) {
+    if (!rows.length) return;
+    const texts = rows.map(r => ({ t: joinItems(r.items, bodySize).trim(), size: r.size }));
+    const big = texts.reduce((a, b) => (b.size > a.size ? b : a));
+    meta.title = big.t;
+    for (const { t } of texts) {
+      if (t === big.t) continue;
+      const k = t.match(/Key\s*[-:]\s*([A-G][#b♯♭]?m?)/i), tp = t.match(/Tempo\s*[-:]\s*(\d+)/i), tm = t.match(/Time\s*[-:]\s*(\d+\s*\/\s*\d+)/i);
+      if (k || tp || tm) { if (k) meta.key = k[1]; if (tp) meta.tempo = tp[1]; if (tm) meta.time = tm[1].replace(/\s/g, ""); continue; }
+      if (!meta.artist && !/^\(/.test(t)) meta.artist = t;
+    }
+  }
+  function rowsToLines(rows, size) {
+    const out = [];
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i], t = joinItems(r.items, size).trim();
+      const chords = chordRow(r.items, size);
+      if (!chords && t.length <= 30 && /[A-Z]/.test(t) && !/[a-z]/.test(t)) { out.push("", "[" + titleCase(t) + "]"); continue; }
+      if (chords) {
+        const notes = chords.filter(c => c.note).map(c => c.t);
+        const real = chords.filter(c => !c.note && (parseChord(c.t) || NC_RE.test(c.t)));
+        const next = rows[i + 1];
+        const nextIsLyric = next && next.base - r.base < size * 2.2 && !chordRow(next.items, size) && !/^[^a-z]*$/.test(joinItems(next.items, size));
+        if (nextIsLyric) { out.push(placeChords(real, next.items, size)); i++; }
+        else out.push(real.map(c => c.t).join(" "));
+        if (notes.length) out.push("> " + notes.join(" "));
+        continue;
+      }
+      out.push(/^\(.*\)$/.test(t) ? "> " + t : t);
+    }
+    return out;
+  }
+  // Builds a lyric line with each chord inserted at the character it sits above
+  function placeChords(chords, items, size) {
+    let s = ""; const lefts = []; let end = null;
+    for (const it of items) {
+      if (end !== null && it.x - end > size * 0.15 && !/\s$/.test(s) && !/^\s/.test(it.s)) { s += " "; lefts.push(end); }
+      const n = it.s.length, trimmed = it.s.replace(/\s+$/, "").length;
+      for (let k = 0; k < n; k++) { s += it.s[k]; lefts.push(it.x + it.w * k / n); }
+      end = it.x + it.w * (trimmed / n);
+    }
+    const ins = chords.map(c => {
+      let best = s.length, bd = Infinity;
+      for (let k = 0; k < lefts.length; k++) { const d = Math.abs(lefts[k] - c.x); if (d < bd) { bd = d; best = k; } }
+      if (c.x > (end || 0) + size * 0.2) best = s.replace(/\s+$/, "").length;
+      return { at: best, t: c.t, x: c.x };
+    }).sort((a, b) => b.at - a.at || b.x - a.x);
+    for (const { at, t } of ins) s = s.slice(0, at) + "[" + t + "]" + s.slice(at);
+    return tidyLyric(s);
+  }
   // Reads the clipboard and pastes it at the end of the editor, with the usual paste cleanup
   async function pasteClipboard() {
     let clip = "";
@@ -1732,11 +2112,8 @@ Time: 4/4
     if (ta.value === before) insert(clip.replace(/\r\n?/g, "\n"));
   }
   async function pasteAsNewSong() {
-    const title = $("findSong").value.trim(), artist = $("findArtist").value.trim();
-    const text = NEW_SONG.replace(/^Title: .*$/m, "Title: " + title).replace(/^Artist: .*$/m, "Artist: " + artist);
-    const s = addSong(text); s.draft = true; openSong(s.id); closePanels(); setTab("write");
+    const s = addSong(""); s.draft = true; openSong(s.id); closePanels(); setTab("write");
     await pasteClipboard();
-    $("findSong").value = ""; $("findArtist").value = ""; updateFindLinks();
   }
   $("pasteNew").addEventListener("click", pasteAsNewSong);
 
@@ -1886,6 +2263,7 @@ Time: 4/4
   $("numsBtn").setAttribute("aria-checked", state.nash);
   ta.value = cur().text;
   render();
+  restoreFolder();
   statusEl.textContent = storageOk ? "Saved" : "Not saved";
 })();
 </script>
