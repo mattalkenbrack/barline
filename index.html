@@ -86,14 +86,24 @@ select.btn { padding-right: 8px; }
 /* ---------- workspace ---------- */
 .work { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(360px, 1fr) minmax(0, 1.3fr); }
 .desk { display: flex; flex-direction: column; min-height: 0; min-width: 0; border-right: 1px solid var(--line); background: var(--panel); }
-.palette { display: flex; flex-direction: column; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.palette { display: flex; flex-direction: column; gap: 10px; padding: 8px 16px 12px; border-bottom: 1px solid var(--line); }
+.ptabs { display: flex; gap: 18px; border-bottom: 1px solid var(--line); margin: 0 -16px; padding: 0 16px; }
+.ptabs button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 6px 0 7px; margin-bottom: -1px; cursor: pointer; font-weight: 600; font-size: 13px; color: var(--muted); }
+.ptabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+.ppane { display: flex; flex-direction: column; gap: 8px; }
+.menuwrap { position: relative; }
+.menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 25; min-width: 210px; background: var(--paper); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); padding: 6px; display: flex; flex-direction: column; }
+.menu button { text-align: left; background: none; border: 0; border-radius: 6px; padding: 8px 10px; cursor: pointer; font-weight: 500; white-space: nowrap; }
+.menu button:hover, .menu button:focus-visible { background: var(--accent-soft); }
+.menu button[aria-checked="true"]::after { content: "  ✓"; color: var(--accent); }
+.menu hr { border: 0; border-top: 1px solid var(--line); margin: 5px 4px; }
 .prow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .chip {
-  display: inline-flex; flex-direction: column; align-items: center; justify-content: center; min-width: 50px;
-  padding: 5px 9px 4px; border-radius: 8px; border: 1px solid var(--line); background: var(--paper); cursor: pointer; line-height: 1;
+  display: inline-flex; flex-direction: column; align-items: center; justify-content: center; min-width: 44px;
+  padding: 4px 7px 3px; border-radius: 8px; border: 1px solid var(--line); background: var(--paper); cursor: pointer; line-height: 1;
 }
 .chip:hover { border-color: var(--accent); background: var(--accent-soft); }
-.chip b { font-family: var(--f-chord); font-weight: 600; font-size: 20px; }
+.chip b { font-family: var(--f-chord); font-weight: 600; font-size: 19px; }
 .chip b .q { font-size: .62em; vertical-align: .5em; font-weight: 500; }
 .chip b .acc { font-size: .8em; }
 .chip small { font-size: 10px; color: var(--muted); margin-top: 3px; letter-spacing: .04em; }
@@ -360,59 +370,68 @@ select#setAdd { width: 100%; }
     <button id="tabChart" aria-pressed="false">Chart</button>
   </div>
   <div class="spacer"></div>
-  <div class="group">
+  <div class="group" role="group" aria-label="Key and transpose">
     <label class="lbl opt" for="keySel">Key</label>
-    <select class="btn" id="keySel" title="Same major/minor: transposes the song. Other mode: relabels the key only."></select>
+    <select class="btn" id="keySel" title="Pick a key to transpose the song (picking the other major/minor mode only relabels it)"></select>
+    <button class="btn icon" id="down" title="Transpose down a semitone (Alt+↓)" aria-label="Transpose down a semitone">−</button>
+    <button class="btn icon" id="up" title="Transpose up a semitone (Alt+↑)" aria-label="Transpose up a semitone">+</button>
   </div>
-  <div class="group" role="group" aria-label="Transpose">
-    <span class="lbl opt">Transpose</span>
-    <button class="btn icon" id="down" title="Down a semitone (Alt+↓)" aria-label="Transpose down a semitone">−</button>
-    <button class="btn icon" id="up" title="Up a semitone (Alt+↑)" aria-label="Transpose up a semitone">+</button>
-  </div>
-  <div class="seg" role="group" aria-label="Chord display">
-    <button id="modeNames" aria-pressed="true">Chords</button>
-    <button id="modeNums" aria-pressed="false" title="Nashville numbers relative to the key">1 4 5</button>
-  </div>
-  <button class="btn" id="themeBtn" title="Switch between light, dark and your device's setting">Auto theme</button>
-  <button class="btn" id="openFmt">Format</button>
-  <button class="btn" id="printBtn" title="Print, or choose Save as PDF in the print dialog">Print / PDF</button>
   <button class="btn primary" id="stageBtn">Stage view</button>
+  <div class="menuwrap">
+    <button class="btn icon" id="moreBtn" aria-haspopup="true" aria-expanded="false" aria-controls="moreMenu" aria-label="More options" title="More options">⋯</button>
+    <div class="menu" id="moreMenu" hidden>
+      <button id="openFmt">Format…</button>
+      <button id="printBtn" title="Print, or choose Save as PDF in the print dialog">Print / PDF</button>
+      <hr>
+      <button id="numsBtn" role="menuitemcheckbox" aria-checked="false" title="Show chords as numbers relative to the key">Nashville numbers</button>
+      <button id="themeBtn" title="Switch between light, dark and your device's setting">Theme: Auto</button>
+    </div>
+  </div>
   <span class="status" id="status" aria-live="polite"></span>
 </header>
 
 <main class="work">
   <section class="desk" aria-label="Write">
     <div class="palette">
-      <div class="prow" id="chips" aria-label="Chords in this key"></div>
-      <div class="prow">
-        <span class="lbl">Next chord</span>
-        <div class="seg mods" id="mods" role="group" aria-label="Chord extension for the next chord"></div>
+      <div class="ptabs" role="tablist" aria-label="Editing tools">
+        <button role="tab" data-ptab="chords" aria-selected="true">Chords</button>
+        <button role="tab" data-ptab="insert" aria-selected="false">Insert</button>
+        <button role="tab" data-ptab="info" aria-selected="false">Song info</button>
       </div>
-      <div class="prow ins">
-        <button class="btn" id="insBar" title="Also: Tab key">| Bar</button>
-        <button class="btn" id="insLine">↵ Line</button>
-        <button class="btn" id="insRep" title="Repeat previous bar">% Repeat</button>
-        <select class="btn" id="insSec" aria-label="Insert section">
-          <option value="">+ Section</option>
-          <option>Intro</option><option>Verse</option><option>Pre-Chorus</option><option>Chorus</option>
-          <option>Bridge</option><option>Solo</option><option>Interlude</option><option>Outro</option>
-        </select>
-        <button class="btn" id="insConvert" title="Turn chords written on the line above the lyrics into [bracketed] chords. Works on the selection, or the whole song if nothing is selected.">[C] Bracket chords</button>
+      <div class="ppane" data-pane="chords">
+        <div class="prow" id="chips" aria-label="Chords in this key"></div>
+        <div class="prow">
+          <div class="seg mods" id="mods" role="group" aria-label="Extension for the next chord" title="Applies to the next chord you tap"></div>
+        </div>
+        <div class="modehint" id="modehint"></div>
       </div>
-      <div class="prow ins info" id="info" aria-label="Song info">
-        <span class="lbl">Song info</span>
-        <button class="btn" data-field="title">Title</button>
-        <button class="btn" data-field="artist">Artist</button>
-        <button class="btn" data-field="key">Key</button>
-        <button class="btn" data-field="tempo">Tempo</button>
-        <button class="btn" data-field="time">Time</button>
-        <button class="btn" data-field="capo">Capo</button>
-        <button class="btn" data-field="feel">Feel</button>
-        <button class="btn" data-field="ccli" title="CCLI song number, shown at the end of the chart">CCLI #</button>
-        <button class="btn" data-field="copyright">Copyright</button>
-        <button class="btn" data-field="license" title="Your CCLI licence number">License #</button>
+      <div class="ppane" data-pane="insert" hidden>
+        <div class="prow ins">
+          <button class="btn" id="insBar" title="Bar line (also the Tab key)">| Bar</button>
+          <button class="btn" id="insLine" title="New line">↵ Line</button>
+          <button class="btn" id="insRep" title="Repeat the previous bar">% Repeat</button>
+          <select class="btn" id="insSec" aria-label="Insert section">
+            <option value="">+ Section</option>
+            <option>Intro</option><option>Verse</option><option>Pre-Chorus</option><option>Chorus</option>
+            <option>Bridge</option><option>Solo</option><option>Interlude</option><option>Outro</option>
+          </select>
+          <button class="btn" id="insConvert" title="Turn chords written on the line above the lyrics into [bracketed] chords and tidy spacing. Works on the selection, or the whole song if nothing is selected.">[C] Bracket chords</button>
+        </div>
       </div>
-      <div class="modehint" id="modehint"></div>
+      <div class="ppane" data-pane="info" hidden>
+        <div class="prow ins info" id="info" aria-label="Song info">
+          <button class="btn" data-field="title">Title</button>
+          <button class="btn" data-field="artist">Artist</button>
+          <button class="btn" data-field="key">Key</button>
+          <button class="btn" data-field="tempo">Tempo</button>
+          <button class="btn" data-field="time">Time</button>
+          <button class="btn" data-field="capo">Capo</button>
+          <button class="btn" data-field="feel">Feel</button>
+          <button class="btn" data-field="ccli" title="CCLI song number, printed at the end of the chart">CCLI #</button>
+          <button class="btn" data-field="copyright">Copyright</button>
+          <button class="btn" data-field="license" title="Your CCLI licence number">License #</button>
+        </div>
+      </div>
     </div>
     <div class="editor">
       <textarea id="src" placeholder="Paste or type your chord chart here" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Chart text"></textarea>
@@ -1132,9 +1151,9 @@ Time: 4/4
   }
   function updateHint() {
     const t = chordTarget();
-    $("modehint").innerHTML = t === "replace" ? "Tapping a chord <b>replaces the selected chord</b>."
-      : t === "lyric" ? "Cursor is in a lyric line: chords go in <b>[brackets]</b> at the cursor."
-      : "Cursor is in a chord line: chords go in as <b>bars</b>. Type lyrics to switch.";
+    $("modehint").innerHTML = t === "replace" ? "Tap a chord to <b>replace the selected one</b>."
+      : t === "lyric" ? "Chords go into the lyric at the cursor as <b>[brackets]</b>."
+      : "Chords go in as <b>bars</b>. In a lyric line they go in as [brackets].";
   }
   function insert(text) {
     ta.focus();
@@ -1354,7 +1373,7 @@ Time: 4/4
   }
   function setNash(on) {
     state.nash = on;
-    $("modeNames").setAttribute("aria-pressed", !on); $("modeNums").setAttribute("aria-pressed", on);
+    $("numsBtn").setAttribute("aria-checked", on);
     render(); save();
   }
   function setTab(t) {
@@ -1470,8 +1489,7 @@ Time: 4/4
       if (d) toast("Transposed to " + keyName(target));
     } else { setText(setKeyLine(ta.value, target)); toast("Key set to " + keyName(target)); }
   });
-  $("modeNames").addEventListener("click", () => setNash(false));
-  $("modeNums").addEventListener("click", () => setNash(true));
+  $("numsBtn").addEventListener("click", () => { setNash(!state.nash); toast(state.nash ? "Showing Nashville numbers" : "Showing chord names"); });
   $("printBtn").addEventListener("click", () => window.print());
   $("stageBtn").addEventListener("click", () => openStage());
   $("stPrev").addEventListener("click", () => stageGo(-1));
@@ -1803,8 +1821,30 @@ Time: 4/4
     const set = setById(openSetId); if (set) { set.name = e.target.value; save(); }
   });
 
+  // ---------- ⋯ menu ----------
+  const menu = $("moreMenu"), moreBtn = $("moreBtn");
+  const closeMenu = () => { menu.hidden = true; moreBtn.setAttribute("aria-expanded", "false"); };
+  moreBtn.addEventListener("click", e => {
+    e.stopPropagation();
+    menu.hidden = !menu.hidden; moreBtn.setAttribute("aria-expanded", String(!menu.hidden));
+    if (!menu.hidden) menu.querySelector("button").focus();
+  });
+  menu.addEventListener("click", e => { if (e.target.closest("button") && e.target.id !== "themeBtn") closeMenu(); });
+  document.addEventListener("click", e => { if (!menu.hidden && !e.target.closest(".menuwrap")) closeMenu(); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && !menu.hidden) { closeMenu(); moreBtn.focus(); } });
+
+  // ---------- editing tool tabs ----------
+  function setPtab(t) {
+    document.querySelectorAll("[data-ptab]").forEach(b => b.setAttribute("aria-selected", String(b.dataset.ptab === t)));
+    document.querySelectorAll("[data-pane]").forEach(p => p.hidden = p.dataset.pane !== t);
+    try { localStorage.setItem("barline.ptab", t); } catch (e) {}
+  }
+  document.querySelector(".ptabs").addEventListener("mousedown", e => { if (e.target.closest("[data-ptab]")) e.preventDefault(); });
+  document.querySelector(".ptabs").addEventListener("click", e => { const b = e.target.closest("[data-ptab]"); if (b) setPtab(b.dataset.ptab); });
+  try { const t = localStorage.getItem("barline.ptab"); if (t && document.querySelector(`[data-ptab="${t}"]`)) setPtab(t); } catch (e) {}
+
   // ---------- theme ----------
-  const THEMES = { auto: "Auto theme", light: "☀ Light", dark: "☾ Dark" };
+  const THEMES = { auto: "Theme: Auto", light: "Theme: Light", dark: "Theme: Dark" };
   function applyTheme() {
     const t = THEMES[state.theme] ? state.theme : "auto";
     if (t === "auto") document.documentElement.removeAttribute("data-theme");
@@ -1824,7 +1864,7 @@ Time: 4/4
   load();
   applyTheme();
   renderMods();
-  $("modeNames").setAttribute("aria-pressed", !state.nash); $("modeNums").setAttribute("aria-pressed", state.nash);
+  $("numsBtn").setAttribute("aria-checked", state.nash);
   ta.value = cur().text;
   render();
   statusEl.textContent = storageOk ? "Saved" : "Not saved";
