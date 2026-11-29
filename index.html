@@ -987,8 +987,9 @@ body.text-off .desk { display: none; }
     const chordSet = new Set(chordEls);
     const BLOCK = /^(DIV|P|LI|UL|OL|H[1-6]|TR|TABLE|TBODY|SECTION|ARTICLE|HEADER|FOOTER|BLOCKQUOTE|DD|DT|DL|FIGURE|MAIN|ASIDE)$/;
     let out = "";
-    (function walk(node) {
+    (function walk(node, pre) {
       for (const ch of node.childNodes) {
+        if (ch.nodeType === 3 && pre) { out += ch.nodeValue.replace(/\r\n?/g, "\n").replace(/[ \t]+/g, " "); continue; }
         if (ch.nodeType === 3) {
           // only whitespace between two elements (like separate writer names): mark it as a separator
           const ps = ch.previousSibling, ns = ch.nextSibling, inl = n => n && n.nodeType === 1 && !BLOCK.test(n.tagName) && n.tagName !== "BR" && !chordSet.has(n);
@@ -997,14 +998,18 @@ body.text-off .desk { display: none; }
         }
         if (ch.nodeType !== 1) continue;
         if (ch.tagName === "BR") { out += "\n"; continue; }
-        if (ch.tagName === "PRE") { out += "\n" + ch.textContent.replace(/\r\n?/g, "\n") + "\n"; continue; }
+        if (ch.tagName === "PRE") {
+          // plain chords-over-lyrics text, unless it holds chord markup (SongSelect puts the whole song in a <pre>)
+          if (!chordEls.some(c => ch.contains(c))) { out += "\n" + ch.textContent.replace(/\r\n?/g, "\n") + "\n"; continue; }
+          if (!out.endsWith("\n")) out += "\n"; walk(ch, true); out += "\n"; continue;
+        }
         if (chordSet.has(ch)) { out += "[" + chordTextOf(ch) + "]"; continue; }
-        const block = BLOCK.test(ch.tagName);
+        const block = BLOCK.test(ch.tagName) || /display:\s*block/i.test(ch.getAttribute("style") || "");
         if (block && !out.endsWith("\n")) out += "\n";
-        walk(ch);
+        walk(ch, pre);
         if (block && !out.endsWith("\n")) out += "\n";
       }
-    })(doc.body);
+    })(doc.body, false);
     let lines = out.replace(/\u00a0/g, " ").split("\n").map(l => l.replace(/ {2,}/g, " ").trim());
     lines = lines.map(l => {
       if (!/\[/.test(l)) return l;
@@ -1028,7 +1033,7 @@ body.text-off .desk { display: none; }
       else if (/^(For use solely|All rights reserved|www\.ccli\.com)/i.test(t)) lines.splice(i, 1);
       else if (/^(©|\(c\)\s)/i.test(t)) {
         let c = t.replace(/\s*\u2063\s*/g, " | ").replace(/^(©|\(c\))\s*/i, ""); let j = i + 1;
-        while (j < lines.length && lines[j].trim() && !/^(CCLI|For use)/i.test(lines[j].trim())) { c += " " + lines[j].trim(); j++; }
+        while (j < lines.length && lines[j].trim() && !/^(CCLI|For use)/i.test(lines[j].trim())) { c += " | " + lines[j].trim(); j++; }
         lines.splice(i, j - i);
         vals.copyright = c.replace(/([a-z])([A-Z])/g, "$1 | $2").replace(/\s+/g, " ").trim();
       }
