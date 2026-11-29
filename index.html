@@ -948,7 +948,11 @@ body.text-off .desk { display: none; }
       if (chords && nextIsLyric) {
         let lyr = next.replace(/\s+$/, "");
         for (let j = chords.length - 1; j >= 0; j--) {
-          const { col, chord } = chords[j];
+          let { col, chord } = chords[j];
+          // a chord one or two letters into a word belongs at the start of that word
+          let k = col; while (k > 0 && /\S/.test(lyr[k - 1] || " ") && col - k < 3) k--;
+          const wl = (lyr.slice(k).match(/^\S*/) || [""])[0].length;
+          if (k < col && (k === 0 || /\s/.test(lyr[k - 1])) && col - k <= (wl >= 4 ? 2 : 1)) col = k;
           if (lyr.length < col) lyr = lyr.padEnd(col, " ");
           lyr = lyr.slice(0, col) + "[" + chord + "]" + lyr.slice(col);
         }
@@ -962,7 +966,7 @@ body.text-off .desk { display: none; }
   }
 
   // ---------- charts copied from a web page (HTML on the clipboard) ----------
-  const BUILD = "2026-11-29.4"; // shown in the ⋯ menu so it's clear which version is running
+  const BUILD = "2026-11-29.5"; // shown in the ⋯ menu so it's clear which version is running
   let lastPaste = null; // kept so it can be saved for troubleshooting
   function htmlToChart(html) {
     let doc;
@@ -1114,8 +1118,34 @@ body.text-off .desk { display: none; }
     return out.join("\n");
   }
 
+  // ---------- Nashville numbers (1 4 5 6m, b7, 2m7, 5/7) → chords in a key ----------
+  const NUM_RE = /^([b#♭♯]?)([1-7])([b#♭♯]?)((?:m|min|maj7?|M7|sus[24]?|add\d+|dim7?|aug|°|ø|-|\+|\d{1,2})*)(?:\/([b#♭♯]?)([1-7])([b#♭♯]?))?$/;
+  const isNumChord = t => NUM_RE.test(t);
+  function numToChord(tok, key) {
+    const m = tok.match(NUM_RE); if (!m) return tok;
+    const STEPS = [0, 2, 4, 5, 7, 9, 11];
+    const acc = a => (a === "b" || a === "♭" ? -1 : a === "#" || a === "♯" ? 1 : 0);
+    const flat = /[b♭]/.test(m[1] + m[3] + (m[5] || "") + (m[7] || "")) || useFlats(key);
+    const names = flat ? FL : SH;
+    const note = (d, a1, a2) => names[(key.idx + STEPS[+d - 1] + acc(a1) + acc(a2) + 24) % 12];
+    return note(m[2], m[1], m[3]) + m[4].replace(/^-/, "m") + (m[6] ? "/" + note(m[6], m[5], m[7]) : "");
+  }
+  const isNumLine = l => { const t = l.trim().split(/\s+/).filter(Boolean); return t.length > 0 && t.some(isNumChord) && t.every(x => isNumChord(x) || /^(\||\/|%|x\d+|\(x?\d+x?\))$/i.test(x)); };
+  const keyFromName = name => { const m = (name || "").replace(/\.\w+$/, "").match(/[-_ ]([A-G][#b]?m?)$/); return m ? parseKey(m[1]) : null; };
+  // Turns number lines into chord lines when a chart is written in numbers (keeps chord positions)
+  function numbersToChords(text, fileName) {
+    const lines = text.split("\n");
+    const numLines = lines.filter((l, i) => isNumLine(l) && lines[i + 1] !== undefined).length;
+    if (numLines < 3) return text;
+    const kl = text.match(/^\s*Key\s*[:\-]\s*([A-G][#b♯♭]?m?)/im);
+    const key = (kl && parseKey(kl[1])) || keyFromName(fileName) || { idx: 0, minor: false };
+    const out = lines.map(l => isNumLine(l) ? l.replace(/\S+/g, t => isNumChord(t) ? numToChord(t, key) : t) : l);
+    return (kl ? "" : "Key: " + keyName(key) + "\n") + out.join("\n");
+  }
+
   // Footers, page numbers and arrangement lines found anywhere in pasted or imported text
-  function cleanChartText(text) {
+  function cleanChartText(text, fileName) {
+    text = numbersToChords(text.replace(/\r\n?/g, "\n"), fileName);
     // Ultimate Guitar markup: [ch]G[/ch], [tab]…[/tab]
     text = text.replace(/\[ch\]([^\[]*?)\[\/ch\]/gi, "$1").replace(/\[\/?tab\]/gi, "");
     const lines = text.replace(/\r\n?/g, "\n").split("\n"), meta = [];
@@ -1186,7 +1216,7 @@ body.text-off .desk { display: none; }
       if (!firstSeen && !titleFromLine(t)) {
         // a short first line followed by a blank line, a section label or song details is the title
         const after = lines.slice(i + 1).find(x => x.trim()) || "", gap = i + 1 < lines.length && !lines[i + 1].trim();
-        if (t.length <= 60 && !chordTokens(t) && !SECTION_RE.test(t) && !/\[[^\]]+\]/.test(t) && !/[,;:.!?]$/.test(t) && classify(t) !== "bars"
+        if (t.length <= 60 && !chordTokens(t) && !SECTION_RE.test(t) && !/\[[^\]]+\]/.test(t) && !/[,;:!?]$/.test(t) && classify(t) !== "bars"
           && (gap || SECTION_RE.test(after.trim()) || META_RE.test(after.trim()) || /^\[[^\]]+\]$/.test(after.trim()))) {
           firstSeen = true; vals.title = t; continue;
         }
@@ -2352,7 +2382,7 @@ Time: 4/4
 
   // Chart text → Barline song text: bracket chords, tidy spacing, fill in the header
   function buildSongText(raw, fileName) {
-    let t = convertChordsOverLyrics(cleanChartText(raw)).text;
+    let t = convertChordsOverLyrics(cleanChartText(raw, fileName)).text;
     const { vals, body } = takePastedHeader(t);
     if (!vals.title && fileName) vals.title = niceName(fileName).replace(/\s+-\s+[A-G][#b]?m?$/, "").replace(/\s+chords?$/i, "");
     t = fillHeader(dropRepeatedHeader(body.replace(/^\n+/, ""), vals), false, vals).text;
@@ -2511,7 +2541,10 @@ Time: 4/4
     await page.render({ canvasContext: c.getContext("2d"), viewport: vp }).promise;
     return ocrCanvasItems(c, scale);
   }
-  const titleCase = t => t.split(/(\s+|-)/).map(w => /\d/.test(w) ? w : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join("");
+  const titleCase = t => t.split(/(\s+|-)/).map(w => {
+    const m = w.match(/^([A-Za-z]{2,})(\d+[A-Za-z]?)$/); if (m) return m[1].charAt(0).toUpperCase() + m[1].slice(1).toLowerCase() + " " + m[2].toUpperCase();
+    return /\d/.test(w) ? w : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
+  }).join("");
   // Word documents: their text, one paragraph per line
   async function docxToChart(file) {
     if (!window.mammoth) await loadScript("https://cdn.jsdelivr.net/npm/mammoth@1.6.0/mammoth.browser.min.js");
@@ -2533,9 +2566,9 @@ Time: 4/4
   async function pdfToChart(file) {
     const lib = await loadPdfJs();
     const pdf = await lib.getDocument({ data: await file.arrayBuffer() }).promise;
-    return docToChart(pdf);
+    return docToChart(pdf, file.name);
   }
-  async function docToChart(pdf) {
+  async function docToChart(pdf, fileName) {
     const meta = {}, body = [];
     let copyright = null, dotted = false;
     for (let pn = 1; pn <= pdf.numPages; pn++) {
@@ -2543,6 +2576,14 @@ Time: 4/4
       let items = tc.items.filter(it => it.str && it.str.trim()).map(it => ({
         s: /^[.\s\/]+$/.test(it.str) && it.str.includes(".") ? it.str.replace(/\./g, " ") : it.str.normalize("NFKC"), raw: it.str.normalize("NFKC"), x: it.transform[4], base: vp.height - it.transform[5], size: Math.hypot(it.transform[2], it.transform[3]) || 10, w: it.width,
       }));
+      // unreadable glyphs (code 0, private use) are usually the "fi"/"fl" ligature: guess from the next letter
+      for (let k = 0; k < items.length; k++) {
+        if (/^[\u0000\uFFFD\uE000-\uF8FF]+$/.test(items[k].s)) {
+          const nx = items[k + 1] && items[k + 1].s.trim();
+          items[k].s = nx && /^[a-z]/.test(nx) ? (/^[aou]/.test(nx) ? "fl" : "fi") : "";
+        }
+      }
+      items = items.filter(it => it.s);
       if (!items.length) items = await ocrPageItems(page); // a picture of a chart: read the text with OCR
       if (!items.length) continue;
       const sizes = items.map(i => i.size).sort((a, b) => a - b), bodySize = sizes[Math.floor(sizes.length / 2)];
@@ -2552,7 +2593,9 @@ Time: 4/4
       // raised extensions are small text; OCR line heights vary too much to tell, so it is skipped there
       const small = it => !it.ocr && it.size < bodySize * 0.85;
       for (const it of items.filter(i => !small(i))) {
-        const r = rows.find(r => Math.abs(r.base - it.base) <= bodySize * 0.5);
+        // nearest row on (nearly) the same baseline; tight, because the two columns' rows sit at slightly different heights
+        let r = null, rd = bodySize * 0.3;
+        for (const x of rows) { const d = Math.abs(x.base - it.base); if (d <= rd) { rd = d; r = x; } }
         if (r) { r.items.push(it); r.size = Math.max(r.size, it.size); } else rows.push({ base: it.base, size: it.size, items: [it] });
       }
       for (const it of items.filter(small)) {
@@ -2560,7 +2603,7 @@ Time: 4/4
         let best = null, bd = Infinity;
         for (const r of rows) {
           const d = r.base - it.base;
-          const nextTo = r.items.some(j => j.x < it.x && it.x - (j.x + j.w) < bodySize * 0.6);
+          const nextTo = r.items.some(j => j.x < it.x && it.x - (j.x + j.w) < bodySize * 0.6 && !!parseChord(j.s.trim().split(/\s+/).pop()));
           if (nextTo && d >= -it.size * 0.3 && d <= bodySize * 0.9 && d < bd) { bd = d; best = r; }
         }
         if (best) { best.items.push(it); continue; }
@@ -2612,6 +2655,21 @@ Time: 4/4
         } else left.push(r);
       }
       if (pn === 1) parseHeader(tail, meta, bodySize);
+      if (pn === 1) {
+        // sheet-music lead sheets (staves, "Words and Music by", D.S. al Fine) are not chord charts
+        const all = rows.map(r => joinItems(r.items, bodySize)).join("\n");
+        const marks = [/Words and Music by/i, /\bD\.\s?S\./, /\bD\.\s?C\./, /\bal (Fine|Coda)\b/i, /^\s*=\s*\d{2,3}\s*$/m].filter(re => re.test(all)).length;
+        let paths = 0;
+        try { if (page.getOperatorList && window.pdfjsLib) { const ops = await page.getOperatorList(); paths = ops.fnArray.filter(f => f === window.pdfjsLib.OPS.constructPath).length; } } catch (e) {}
+        if (marks >= 2 || (marks >= 1 && paths > 150)) throw new Error("this is a lead sheet (sheet music), not a chord chart; import the chord chart version instead");
+      }
+      // charts written in Nashville numbers: number rows become chords in the song's key
+      const numRows = [...left, ...right].filter(r => isNumLine(joinItems(r.items, bodySize)));
+      if (numRows.length >= 3) {
+        const key = parseKey(meta.key) || keyFromName(fileName) || { idx: 0, minor: false };
+        if (!meta.key) meta.key = keyName(key);
+        numRows.forEach(r => r.items.forEach(it => { it.s = it.s.replace(/\S+/g, t => isNumChord(t) ? numToChord(t, key) : t); }));
+      }
       // charts that use dots as spaces are read as text and lined up by measured width
       const dottedItems = items.filter(it => /[^.\s]\.+[^.\s]/.test(it.s) && !/ /.test(it.s.trim())).length;
       if (dottedItems > items.length * 0.15) { for (const col of [left, right]) body.push(...col.map(r => r.items.map(it => it.raw).join("").trim()), ""); dotted = true; }
@@ -2624,11 +2682,21 @@ Time: 4/4
     if (dotted) bodyText = undotChart(bodyText) || bodyText;
     return (head.length ? head.join("\n") + "\n\n" : "") + bodyText.replace(/\n{3,}/g, "\n\n").trim() + "\n";
   }
+  // relative widths of text, to find where each letter of a PDF text piece sits (proportional fonts)
+  let measureCtx = null;
+  function textW(t) {
+    if (!measureCtx) { measureCtx = document.createElement("canvas").getContext("2d"); measureCtx.font = "100px Verdana, Arial, Helvetica, sans-serif"; }
+    return measureCtx.measureText(t).width;
+  }
+  // A word-start gap the width of a letter after a space is a lost "fi"/"fl" ligature ("  aming" → "flaming")
+  const ligGap = (s, gap, next, size) => /\s$/.test(s) && gap > size * 0.55 && gap < size * 1.2 && /^[a-z]/.test(next) ? (/^[aou]/.test(next) ? "fl" : "fi") : "";
   function joinItems(items, size) {
     let s = "", end = null;
     for (const it of items) {
-      if (end !== null && it.x - end > size * 0.15 && !/\s$/.test(s) && !/^\s/.test(it.s)) s += " ";
-      s += it.s; end = it.x + it.w;
+      const lig = end !== null ? ligGap(s, it.x - end, it.s, size) : "";
+      if (lig) s += lig;
+      else if (end !== null && it.x - end > size * 0.15 && !/\s$/.test(s) && !/^\s/.test(it.s)) s += " ";
+      s += it.s; end = it.x + it.w * (it.s.replace(/\s+$/, "").length / Math.max(1, it.s.length));
     }
     return s.replace(/\s+/g, " ");
   }
@@ -2717,7 +2785,7 @@ Time: 4/4
         } else if (isLyricRow(rows[i + 1]) && rows[i + 1].base - r.base < size * 2.2) {
           line = placeChords(realOf(chords), rows[i + 1].items, size); notes = notesOf(chords); n = i + 2;
         } else {
-          out.push(realOf(chords).map(c => c.t).join(" "));
+          out.push(chords.some(c => /^\|/.test(c.t)) || /\|/.test(t) ? t.replace(/\s+/g, " ") : realOf(chords).map(c => c.t).join(" "));
           if (notesOf(chords).length) out.push("> " + notesOf(chords).join(" "));
           continue;
         }
@@ -2738,14 +2806,17 @@ Time: 4/4
   function placeChords(chords, items, size) {
     let s = ""; const lefts = []; let end = null;
     for (const it of items) {
-      if (end !== null && it.x - end > size * 0.15 && !/\s$/.test(s) && !/^\s/.test(it.s)) { s += " "; lefts.push(end); }
-      const n = it.s.length, trimmed = it.s.replace(/\s+$/, "").length;
-      for (let k = 0; k < n; k++) { s += it.s[k]; lefts.push(it.x + it.w * k / n); }
+      const lig = end !== null ? ligGap(s, it.x - end, it.s, size) : "";
+      if (lig) { s += lig; lefts.push(end + size * 0.1, end + size * 0.35); }
+      else if (end !== null && it.x - end > size * 0.15 && !/\s$/.test(s) && !/^\s/.test(it.s)) { s += " "; lefts.push(end); }
+      const n = it.s.length, trimmed = it.s.replace(/\s+$/, "").length, full = textW(it.s) || 1;
+      for (let k = 0; k < n; k++) { s += it.s[k]; lefts.push(it.x + it.w * textW(it.s.slice(0, k)) / full); }
       end = it.x + it.w * (trimmed / n);
     }
     const ins = chords.map(c => {
-      let best = s.length, bd = Infinity;
-      for (let k = 0; k < lefts.length; k++) { const d = Math.abs(lefts[k] - c.x); if (d < bd) { bd = d; best = k; } }
+      // a chord's left edge lines up with the start of its syllable: take the last letter starting at or just after it
+      let best = 0;
+      for (let k = 0; k < lefts.length; k++) if (lefts[k] <= c.x + size * 0.25) best = k;
       if (c.x > (end || 0) + size * 0.2) best = s.replace(/\s+$/, "").length;
       return { at: best, t: c.t, x: c.x };
     }).sort((a, b) => b.at - a.at || b.x - a.x);
