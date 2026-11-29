@@ -11,6 +11,7 @@ A quick chord chart editor that runs in the browser. Everything is in one file, 
 - **Drag chords** in the chart to move them to another word or syllable. A marker shows where the chord will land, and dropping in the gap after a word snaps to the next word.
 - **Chord palette** for the current key, with extensions (7, maj7, sus4, add9…). Click a chord in the chart to select it, then tap a palette chord to replace it.
 - **Transpose** with the toolbar, Alt+↑/↓, or the Key menu. Switch to Nashville numbers with one click.
+- **Lead sheet style** (the default): Verdana title and credits with a bold `Key - E | Tempo - 125 | Time - 4/4` line, Open Sans chart, bold uppercase section names, bold chords tight over the lyrics with raised extensions (C#m⁷, A², B⁽⁴⁾), two columns, no bar lines. Add `CCLI:`, `Copyright:` and `License:` lines to print a copyright block at the end. Format → Style → Barline switches back to the original look.
 - **Format panel:** fonts, chord and lyric sizes, chord colour, section label style, one or two columns, spacing, paper size.
 - **Sets:** in Songs → Sets, build an ordered set list (drag the ⠿ handle to reorder) and play it in stage view. Swipe, use the ‹ › buttons or the arrow keys to change songs. Page Down at the end of a song (or Page Up at the top) also moves on, which suits page-turner pedals.
 - **Find chords online:** type a song and artist to open the search on Ultimate Guitar or Google, copy the chart, then click **Paste as new song** to create it with the title and artist filled in.

@@ -6,7 +6,7 @@
 <title>Barline</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Patrick+Hand&family=Source+Serif+4:ital,wght@0,400;0,600;1,400&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Open+Sans:ital,wght@0,400;0,700;1,400&family=Instrument+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Patrick+Hand&family=Source+Serif+4:ital,wght@0,400;0,600;1,400&display=swap">
 <style id="pageStyle">@page { size: letter; margin: 0.55in; }</style>
 <style>
 /* Layout: toolbar on top; writing desk (palette + text) on the left, live chart on the right; Songs drawer left, Format drawer right. Phone: one pane at a time. */
@@ -20,6 +20,8 @@
   --f-code: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --f-serif: "Source Serif 4", Georgia, "Times New Roman", serif;
   --f-hand: "Patrick Hand", "Comic Sans MS", "Marker Felt", cursive;
+  --f-open: "Open Sans", "Segoe UI", Arial, sans-serif;
+  --f-verdana: Verdana, "DejaVu Sans", Geneva, Tahoma, sans-serif;
   --f-arial: Arial, "Helvetica Neue", Helvetica, "Liberation Sans", sans-serif;
   color-scheme: light;
 }
@@ -146,27 +148,40 @@ details.syntax summary { cursor: pointer; color: var(--muted); padding: 4px 0; }
 .sec-bold .mark { font-family: inherit; font-size: 1em; font-weight: 700; text-transform: none; letter-spacing: 0; color: var(--ink); }
 .sec-bold .sec-x { font-family: inherit; font-size: .9em; font-weight: 400; color: var(--ink); }
 
-/* Lead sheet style: Arial throughout, plain bold title, bold inline chords the same size as the lyrics */
-.style-sheet { font-family: var(--f-arial); }
-.style-sheet .ch-head { display: block; border-bottom: 0; padding-bottom: 0; margin-bottom: calc(1.4em * var(--sp)); }
+/* Lead sheet style: Verdana header, Open Sans chart, bold chords tight over the lyrics, two columns, no bar lines */
+.acc .t { display: none; }
+.style-sheet .acc .g { display: none; }
+.style-sheet .acc .t { display: inline; }
+.style-sheet { font-family: var(--lf); }
+.style-sheet .ch-head { display: block; border-bottom: 0; padding-bottom: 0; margin-bottom: calc(3em * var(--sp)); font-family: var(--f-verdana); }
 .style-sheet.align-center .ch-head { text-align: center; }
-.style-sheet .ch-title { font-family: var(--f-arial); font-weight: 700; font-size: 1.75em; line-height: 1.15; }
-.style-sheet .ch-artist { color: var(--ink); font-size: .9em; margin-top: .25em; }
-.style-sheet .ch-meta { display: block; color: var(--ink); font-size: .9em; margin-top: .2em; }
-.style-sheet .ch-meta b { font-weight: 400; }
+.style-sheet .ch-title { font-family: var(--f-verdana); font-weight: 700; font-size: 2.35em; line-height: 1.1; }
+.style-sheet .ch-artist { color: var(--ink); font-size: .85em; margin-top: .3em; }
+.style-sheet .ch-meta { display: block; color: var(--ink); font-size: .95em; font-weight: 700; margin-top: .3em; }
+.style-sheet .ch-meta b { font-weight: 700; }
 .style-sheet .chord { font-weight: 700; }
-.style-sheet .chord .q, .style-sheet .chord .b, .style-sheet .chord .acc { font-size: 1em; vertical-align: baseline; margin-left: 0; font-weight: inherit; opacity: 1; }
-.style-sheet .lseg .c { font-size: calc(1em * var(--cs)); padding-right: .35em; }
-.style-sheet .w { font-size: calc(1em * var(--ls)); line-height: 1.3; }
-.style-sheet .bar { border-left-width: 1px; min-height: calc(1.8em * var(--cs)); }
-.style-sheet .bar.last { border-right-width: 1px; }
-.style-sheet .bar.rs { border-left-width: 4px; }
-.style-sheet .bar.re, .style-sheet .bar.dbl { border-right-width: 4px; }
-.style-sheet .bar .chord { font-size: calc(1.1em * var(--cs)); }
-.style-sheet .sim, .style-sheet .slash { font-size: calc(1.1em * var(--cs)); }
-.style-sheet .nc { font-family: inherit; font-weight: 700; }
-.style-sheet .sec { margin-top: calc(1.2em * var(--sp)); }
-.style-sheet .sec-h { margin-bottom: calc(.3em * var(--sp)); }
+.style-sheet .chord .q { font-size: 1em; vertical-align: baseline; margin-left: 0; font-weight: inherit; }
+.style-sheet .chord .qs { font-size: .72em; vertical-align: .5em; margin-left: .02em; }
+.style-sheet .chord .b, .style-sheet .chord .acc { font-size: 1em; font-weight: inherit; opacity: 1; margin-left: 0; }
+.style-sheet .lyr { margin-bottom: calc(.15em * var(--sp)); line-height: 1.05; }
+.style-sheet .lseg .c { font-size: calc(1.1em * var(--cs)); min-height: 1.05em; line-height: 1.05; padding-right: .3em; }
+.style-sheet .w { font-size: calc(1.1em * var(--ls)); line-height: 1.1; }
+.style-sheet .line { margin-bottom: calc(.3em * var(--sp)); }
+.style-sheet .row { display: flex; flex-wrap: wrap; gap: 0 1.1em; }
+.style-sheet .bar, .style-sheet .bar.last, .style-sheet .bar.rs, .style-sheet .bar.re, .style-sheet .bar.dbl { border: 0; min-height: 0; padding: 0; justify-content: flex-start; gap: 0 1.1em; flex: 0 0 auto; }
+.style-sheet .bar.rs::before, .style-sheet .bar.re::after { display: none; }
+.style-sheet .bar .chord, .style-sheet .nc { font-size: calc(1.1em * var(--cs)); font-family: var(--cf); }
+.style-sheet .sim, .style-sheet .slash { font-size: calc(1.06em * var(--cs)); color: var(--ink); font-family: var(--cf); font-weight: 700; }
+.style-sheet .rowx { font-family: var(--cf); font-size: 1em; }
+.style-sheet .sec { margin-top: calc(2.3em * var(--sp)); }
+.style-sheet .sec-h { margin-bottom: calc(.9em * var(--sp)); }
+.style-sheet .sec-h .mark { text-transform: uppercase; font-size: 1.12em; }
+.style-sheet .note, .style-sheet .sec-note { color: var(--ink); }
+.style-sheet .note { font-size: 1.05em; }
+.style-sheet.cols-2 .body { column-rule: 0; column-gap: 2.4em; }
+.ch-foot { margin-top: 2.4em; text-align: center; font-size: .78em; color: var(--muted); line-height: 1.4; break-inside: avoid; }
+.ch-foot b { color: var(--ink); }
+.style-sheet .ch-foot { font-family: var(--f-verdana); color: var(--ink); font-size: .8em; }
 .sec-note { font-style: italic; color: var(--muted); font-size: .78em; }
 .note { font-style: italic; color: var(--muted); font-size: .9em; }
 .note { margin: .2em 0 calc(.4em * var(--sp)); }
@@ -388,6 +403,9 @@ select#setAdd { width: 100%; }
         <button class="btn" data-field="time">Time</button>
         <button class="btn" data-field="capo">Capo</button>
         <button class="btn" data-field="feel">Feel</button>
+        <button class="btn" data-field="ccli" title="CCLI song number, shown at the end of the chart">CCLI #</button>
+        <button class="btn" data-field="copyright">Copyright</button>
+        <button class="btn" data-field="license" title="Your CCLI licence number">License #</button>
       </div>
       <div class="modehint" id="modehint"></div>
     </div>
@@ -494,7 +512,7 @@ select#setAdd { width: 100%; }
   const FL = ["C","Db","D","Eb","E","F","Gb","G","Ab","A","Bb","B"];
   const DEG = ["1","b2","2","b3","3","4","b5","5","b6","6","b7","7"];
   const CHORD_RE = /^([A-G])([#b♯♭]?)((?:maj|min|dim|aug|sus|add|alt|m|M|[0-9]|[#b♯♭+°øΔ()\-,])*)(?:\/([A-G])([#b♯♭]?))?$/;
-  const META_RE = /^(title|artist|by|key|tempo|bpm|time|capo|feel|tuning):\s*(.*)$/i;
+  const META_RE = /^(title|artist|by|key|tempo|bpm|time|capo|feel|tuning|ccli|copyright|license):\s*(.*)$/i;
   const NC_RE = /^n\.?c\.?$/i;
 
   const idx = (l, a) => (NOTE[l] + (a === "#" || a === "♯" ? 1 : a === "b" || a === "♭" ? -1 : 0) + 12) % 12;
@@ -642,7 +660,12 @@ select#setAdd { width: 100%; }
   }
 
   // ---------- rendering ----------
-  const accHTML = a => a === "#" || a === "♯" ? '<span class="acc">♯</span>' : a === "b" || a === "♭" ? '<span class="acc">♭</span>' : "";
+  const accHTML = a => a === "#" || a === "♯" ? '<span class="acc"><span class="g">♯</span><span class="t">#</span></span>' : a === "b" || a === "♭" ? '<span class="acc"><span class="g">♭</span><span class="t">b</span></span>' : "";
+  // chord quality: a leading minor "m" stays on the line, the rest (7, 2, sus, (4)…) can be raised
+  function qHTML(q) {
+    const p = prettyQ(q), m = p.match(/^(m(?!aj)|min)?(.*)$/);
+    return `<span class="q">${m[1] ? `<span class="qm">${m[1]}</span>` : ""}${m[2] ? `<span class="qs">${m[2]}</span>` : ""}</span>`;
+  }
   const nameHTML = n => esc(n[0]) + accHTML(n.slice(1));
   function numHTML(semi, key) {
     const d = DEG[(semi - key.idx + 12) % 12];
@@ -659,7 +682,7 @@ select#setAdd { width: 100%; }
     const num = nash && key;
     const root = num ? numHTML(c.root, key) : nameHTML(c.rootName);
     const bass = c.bass == null ? "" : `<span class="b">/${num ? numHTML(c.bass, key) : nameHTML(c.bassName)}</span>`;
-    return `<span class="chord"${at}>${root}${c.q ? `<span class="q">${prettyQ(c.q)}</span>` : ""}${bass}</span>`;
+    return `<span class="chord"${at}>${root}${c.q ? qHTML(c.q) : ""}${bass}</span>`;
   }
 
   function chartHTML(text, nash, fmt) {
@@ -679,7 +702,7 @@ select#setAdd { width: 100%; }
       if (M.capo) meta.push(`Capo <b>${esc(M.capo)}</b>`);
       if (M.feel) meta.push(esc(M.feel));
     }
-    let h = `<header class="ch-head"><div><h1 class="ch-title">${esc(M.title || "Untitled")}</h1>${M.artist ? `<div class="ch-artist">${esc(M.artist)}</div>` : ""}</div><div class="ch-meta">${sheetStyle ? meta.join(" &nbsp;|&nbsp; ") : meta.map(x => `<span>${x}</span>`).join("")}</div></header>`;
+    let h = `<header class="ch-head"><div><h1 class="ch-title">${esc(M.title || "Untitled")}</h1>${M.artist ? `<div class="ch-artist">${esc(M.artist)}</div>` : ""}</div><div class="ch-meta">${sheetStyle ? meta.join(" | ") : meta.map(x => `<span>${x}</span>`).join("")}</div></header>`;
     if (!song.blocks.length) return h + '<p class="empty">Type chords on the left, like <b>C | Am | F | G</b>, or lyrics with chords in brackets, like <b>[C]Here we [G]go</b>.</p>';
     const grid = +fmt.grid || 4;
     h += '<div class="body">';
@@ -705,22 +728,29 @@ select#setAdd { width: 100%; }
       }
       h += "</section>";
     }
-    return h + "</div>";
+    h += "</div>";
+    const real = v => v && !/ here$/i.test(v);
+    if (real(M.ccli) || real(M.copyright) || real(M.license)) {
+      h += '<footer class="ch-foot">' + (real(M.ccli) ? `<div><b>CCLI Song # ${esc(M.ccli.replace(/^#\s*/, ""))}</b></div>` : "")
+        + (real(M.copyright) ? `<div>${/^©|^\(c\)/i.test(M.copyright) ? "" : "© "}${esc(M.copyright)}</div>` : "")
+        + (real(M.license) ? `<div>CCLI License # ${esc(M.license.replace(/^#\s*/, ""))}</div>` : "") + "</footer>";
+    }
+    return h;
   }
 
   // ---------- format ----------
-  const SHEET_PRESET = { style: "sheet", chordFont: "arial", lyricFont: "arial", section: "bold", chordColor: "ink" };
-  const BARLINE_PRESET = { style: "barline", chordFont: "barlow", lyricFont: "sans", section: "box" };
-  const DEFAULT_FMT = { style: "sheet", size: 1, chordSize: 1, lyricSize: 1, chordFont: "arial", lyricFont: "arial", chordColor: "ink", section: "bold", columns: "1", spacing: "1", grid: "4", align: "left", meta: "show", paper: "letter" };
-  const FONT = { arial: "var(--f-arial)", barlow: "var(--f-chord)", sans: "var(--f-ui)", serif: "var(--f-serif)", mono: "var(--f-code)", hand: "var(--f-hand)" };
+  const SHEET_PRESET = { style: "sheet", chordFont: "open", lyricFont: "open", section: "bold", chordColor: "ink", columns: "2" };
+  const BARLINE_PRESET = { style: "barline", chordFont: "barlow", lyricFont: "sans", section: "box", columns: "1" };
+  const DEFAULT_FMT = { style: "sheet", size: 1, chordSize: 1, lyricSize: 1, chordFont: "open", lyricFont: "open", chordColor: "ink", section: "bold", columns: "2", spacing: "1", grid: "4", align: "left", meta: "show", paper: "letter" };
+  const FONT = { open: "var(--f-open)", arial: "var(--f-arial)", barlow: "var(--f-chord)", sans: "var(--f-ui)", serif: "var(--f-serif)", mono: "var(--f-code)", hand: "var(--f-hand)" };
   const COLOR = { ink: "var(--ink)", blue: "var(--accent)", red: "var(--red)" };
   const FMT_SPEC = [
     { k: "style", label: "Style", opts: [["sheet", "Lead sheet"], ["barline", "Barline"]] },
     { k: "size", label: "Overall size", range: [0.7, 1.6, 0.05] },
     { k: "chordSize", label: "Chord size", range: [0.7, 1.7, 0.05] },
     { k: "lyricSize", label: "Lyric size", range: [0.7, 1.7, 0.05] },
-    { k: "chordFont", label: "Chord font", opts: [["arial", "Arial"], ["barlow", "Condensed"], ["sans", "Sans"], ["serif", "Serif"], ["mono", "Mono"], ["hand", "Hand"]] },
-    { k: "lyricFont", label: "Lyric font", opts: [["arial", "Arial"], ["sans", "Sans"], ["serif", "Serif"], ["mono", "Mono"], ["hand", "Hand"]] },
+    { k: "chordFont", label: "Chord font", opts: [["open", "Open Sans"], ["arial", "Arial"], ["barlow", "Condensed"], ["sans", "Sans"], ["serif", "Serif"], ["mono", "Mono"], ["hand", "Hand"]] },
+    { k: "lyricFont", label: "Lyric font", opts: [["open", "Open Sans"], ["arial", "Arial"], ["sans", "Sans"], ["serif", "Serif"], ["mono", "Mono"], ["hand", "Hand"]] },
     { k: "chordColor", label: "Chord color", opts: [["ink", "Black"], ["blue", "Blue"], ["red", "Red"]] },
     { k: "section", label: "Section labels", opts: [["bold", "Bold"], ["box", "Tag"], ["mark", "Highlight"], ["rule", "Rule"], ["plain", "Plain"]] },
     { k: "columns", label: "Columns", opts: [["1", "One"], ["2", "Two"]] },
@@ -814,8 +844,8 @@ select#setAdd { width: 100%; }
   }
 
   // ---------- fill in the song header after a paste ----------
-  const HEAD_ORDER = ["title", "artist", "key", "tempo", "time", "capo", "feel", "tuning"];
-  const HEAD_NAME = { title: "Title", artist: "Artist", key: "Key", tempo: "Tempo", time: "Time", capo: "Capo", feel: "Feel", tuning: "Tuning" };
+  const HEAD_ORDER = ["title", "artist", "key", "tempo", "time", "capo", "feel", "tuning", "ccli", "copyright", "license"];
+  const HEAD_NAME = { title: "Title", artist: "Artist", key: "Key", tempo: "Tempo", time: "Time", capo: "Capo", feel: "Feel", tuning: "Tuning", ccli: "CCLI", copyright: "Copyright", license: "License" };
   const metaKey = k => { k = k.toLowerCase(); return k === "bpm" ? "tempo" : k === "by" ? "artist" : k; };
   const hasChords = text => text.split("\n").some(l => chordTokens(l) || /\[[^\]]+\]/.test(l) && classify(l) === "lyric" || classify(l) === "bars" && /[A-G]/.test(l));
   function titleFromLine(l) {
@@ -869,10 +899,10 @@ select#setAdd { width: 100%; }
   }
 
   // ---------- Song info buttons ----------
-  const FIELD_RE = { title: "title", artist: "artist|by", key: "key", tempo: "tempo|bpm", time: "time", capo: "capo", feel: "feel", tuning: "tuning" };
+  const FIELD_RE = { title: "title", artist: "artist|by", key: "key", tempo: "tempo|bpm", time: "time", capo: "capo", feel: "feel", tuning: "tuning", ccli: "ccli", copyright: "copyright", license: "license" };
   function fieldPlaceholder(k) {
     if (k === "key") { const kk = songKey(parseSong(ta.value)); return kk ? keyName(kk) : "C"; }
-    return { title: "Title here", artist: "Artist here", tempo: "BPM here", time: "4/4", capo: "Fret here", feel: "Feel here" }[k];
+    return { title: "Title here", artist: "Artist here", tempo: "BPM here", time: "4/4", capo: "Fret here", feel: "Feel here", ccli: "Song number here", copyright: "Copyright here", license: "License number here" }[k];
   }
   function editField(k) {
     const prev = ta.value, lines = prev.split("\n");
@@ -1023,7 +1053,10 @@ Time: 4/4
     const text = ta.value, f = fmtOf(cur());
     chart.innerHTML = chartHTML(text, state.nash, f);
     applyFmt(chart, f);
-    $("pageStyle").textContent = `@page { size: ${f.paper === "a4" ? "A4" : "letter"}; margin: ${f.paper === "a4" ? "14mm" : "0.55in"}; }`;
+    const pgTitle = (parseSong(text).meta.title || "Untitled").replace(/["\\]/g, "");
+    $("pageStyle").textContent = `@page { size: ${f.paper === "a4" ? "A4" : "letter"}; margin: ${f.paper === "a4" ? "14mm" : "0.55in"};`
+      + ` @top-right { content: "${pgTitle} - " counter(page); font: 8pt Arial, sans-serif; } }`
+      + ` @page :first { @top-right { content: none; } }`;
     const song = parseSong(text), k = songKey(song);
     $("songname").textContent = song.meta.title || "Untitled";
     document.title = (song.meta.title || "Untitled") + " · Barline";
