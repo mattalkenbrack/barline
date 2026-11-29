@@ -223,6 +223,11 @@ details.syntax summary { cursor: pointer; color: var(--muted); padding: 4px 0; }
 #chart [data-pos] { cursor: pointer; border-radius: 3px; }
 #chart [data-pos]:hover { background: var(--accent-soft); box-shadow: 0 0 0 2px var(--accent-soft); }
 .empty { color: var(--muted); text-align: center; padding: 3em 1em; }
+.welcome { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 14px; padding: 4em 1em 4.5em; font-family: var(--f-ui); }
+.welcome h1 { font-family: var(--f-chord); font-weight: 700; font-size: 2.4em; line-height: 1.05; margin: 0; text-wrap: balance; color: var(--ink); }
+.welcome p { margin: 0; max-width: 38ch; color: var(--muted); font-size: 15px; line-height: 1.5; }
+.welcome .btn { height: 40px; padding: 0 20px; font-size: 15px; margin-top: 6px; }
+.welcome .welcome-alt { font-size: 13px; }
 
 /* ---------- drawers ---------- */
 .scrim { position: fixed; inset: 0; background: rgba(10,12,16,.35); z-index: 20; }
@@ -369,7 +374,7 @@ select#setAdd { width: 100%; }
     <button id="modeNames" aria-pressed="true">Chords</button>
     <button id="modeNums" aria-pressed="false" title="Nashville numbers relative to the key">1 4 5</button>
   </div>
-  <button class="btn" id="themeBtn" title="Switch between light, dark and your device's setting">◐ Auto</button>
+  <button class="btn" id="themeBtn" title="Switch between light, dark and your device's setting">Auto theme</button>
   <button class="btn" id="openFmt">Format</button>
   <button class="btn" id="printBtn" title="Print, or choose Save as PDF in the print dialog">Print / PDF</button>
   <button class="btn primary" id="stageBtn">Stage view</button>
@@ -411,7 +416,7 @@ select#setAdd { width: 100%; }
       <div class="modehint" id="modehint"></div>
     </div>
     <div class="editor">
-      <textarea id="src" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Chart text"></textarea>
+      <textarea id="src" placeholder="Paste or type your chord chart here" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Chart text"></textarea>
       <details class="syntax">
         <summary>How to write a chart</summary>
         <div class="cheat">
@@ -687,6 +692,13 @@ select#setAdd { width: 100%; }
   }
 
   function chartHTML(text, nash, fmt) {
+    if (!text.trim() && fmt && fmt.welcome) {
+      const first = fmt.welcome === "first";
+      return `<div class="welcome"><h1>${first ? "Paste your first chord chart" : "Paste a chord chart"}</h1>
+        <p>Copy a chart from anywhere and paste it into the editor. Chords written above the lyrics are lined up for you, and the title, key and tempo are filled in.</p>
+        <button class="btn primary" type="button" data-act="paste-chart">Paste chart</button>
+        <p class="welcome-alt">Or start typing in the editor to write one from scratch.</p></div>`;
+    }
     const song = parseSong(text), key = songKey(song), M = song.meta;
     const meta = [], sheetStyle = fmt && fmt.style === "sheet";
     const keyTxt = key ? `${nameHTML(keyName(key).replace(/m$/, ""))}${key.minor ? "m" : ""}` : "";
@@ -704,7 +716,7 @@ select#setAdd { width: 100%; }
       if (M.feel) meta.push(esc(M.feel));
     }
     let h = `<header class="ch-head"><div><h1 class="ch-title">${esc(M.title || "Untitled")}</h1>${M.artist ? `<div class="ch-artist">${esc(M.artist)}</div>` : ""}</div><div class="ch-meta">${sheetStyle ? meta.join(" | ") : meta.map(x => `<span>${x}</span>`).join("")}</div></header>`;
-    if (!song.blocks.length) return h + '<p class="empty">Type chords on the left, like <b>C | Am | F | G</b>, or lyrics with chords in brackets, like <b>[C]Here we [G]go</b>.</p>';
+    if (!song.blocks.length) return h + '<p class="empty">Add lyrics and chords in the editor, or paste a chord chart.</p>';
     const grid = +fmt.grid || 4;
     h += '<div class="body">';
     for (const b of song.blocks) {
@@ -1057,7 +1069,8 @@ Time: 4/4
 
   function render() {
     const text = ta.value, f = fmtOf(cur());
-    chart.innerHTML = chartHTML(text, state.nash, f);
+    const hasSongs = state.songs.some(x => !x.draft && x.text.trim());
+    chart.innerHTML = chartHTML(text, state.nash, { ...f, welcome: hasSongs ? "more" : "first" });
     applyFmt(chart, f);
     const pgTitle = (parseSong(text).meta.title || "Untitled").replace(/["\\]/g, "");
     $("pageStyle").textContent = `@page { size: ${f.paper === "a4" ? "A4" : "letter"}; margin: ${f.paper === "a4" ? "14mm" : "0.55in"};`
@@ -1443,6 +1456,7 @@ Time: 4/4
     insert(lead + "[" + v + "]\n");
   });
   chart.addEventListener("click", e => {
+    if (e.target.closest('[data-act="paste-chart"]')) { pasteClipboard(); return; }
     if (suppressClick) return;
     const c = e.target.closest("[data-pos]"); if (!c) return;
     selectSource(+c.dataset.pos, +c.dataset.len);
@@ -1671,18 +1685,23 @@ Time: 4/4
   }
   ["findSong", "findArtist"].forEach(id => $(id).addEventListener("input", updateFindLinks));
   [$("findSong"), $("findArtist")].forEach(el => el.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); $("findUG").click(); } }));
-  async function pasteAsNewSong() {
-    const title = $("findSong").value.trim(), artist = $("findArtist").value.trim();
-    const text = NEW_SONG.replace(/^Title: .*$/m, "Title: " + title).replace(/^Artist: .*$/m, "Artist: " + artist);
-    const s = addSong(text); s.draft = true; openSong(s.id); closePanels(); setTab("write");
+  // Reads the clipboard and pastes it at the end of the editor, with the usual paste cleanup
+  async function pasteClipboard() {
     let clip = "";
     try { clip = await navigator.clipboard.readText(); } catch (e) {}
+    setTab("write");
     ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
-    if (!clip || !clip.trim()) { toast("Press Ctrl+V or ⌘V to paste the chart"); return; }
+    if (!clip || !clip.trim()) { toast("Click in the editor and press Ctrl+V or ⌘V to paste"); return; }
     const before = ta.value;
     const dt = new DataTransfer(); dt.setData("text/plain", clip);
     ta.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
     if (ta.value === before) insert(clip.replace(/\r\n?/g, "\n"));
+  }
+  async function pasteAsNewSong() {
+    const title = $("findSong").value.trim(), artist = $("findArtist").value.trim();
+    const text = NEW_SONG.replace(/^Title: .*$/m, "Title: " + title).replace(/^Artist: .*$/m, "Artist: " + artist);
+    const s = addSong(text); s.draft = true; openSong(s.id); closePanels(); setTab("write");
+    await pasteClipboard();
     $("findSong").value = ""; $("findArtist").value = ""; updateFindLinks();
   }
   $("pasteNew").addEventListener("click", pasteAsNewSong);
@@ -1788,7 +1807,7 @@ Time: 4/4
   });
 
   // ---------- theme ----------
-  const THEMES = { auto: "◐ Auto", light: "☀ Light", dark: "☾ Dark" };
+  const THEMES = { auto: "Auto theme", light: "☀ Light", dark: "☾ Dark" };
   function applyTheme() {
     const t = THEMES[state.theme] ? state.theme : "auto";
     if (t === "auto") document.documentElement.removeAttribute("data-theme");
