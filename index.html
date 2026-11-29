@@ -226,7 +226,6 @@ details.syntax summary { cursor: pointer; color: var(--muted); padding: 4px 0; }
 .welcome { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 14px; padding: 4em 1em 4.5em; font-family: var(--f-ui); }
 .welcome h1 { font-family: var(--f-chord); font-weight: 700; font-size: 2.4em; line-height: 1.05; margin: 0; text-wrap: balance; color: var(--ink); }
 .welcome p { margin: 0; max-width: 38ch; color: var(--muted); font-size: 15px; line-height: 1.5; }
-.welcome .btn { height: 40px; padding: 0 20px; font-size: 15px; margin-top: 6px; }
 .welcome .welcome-alt { font-size: 13px; }
 
 /* ---------- drawers ---------- */
@@ -696,7 +695,6 @@ select#setAdd { width: 100%; }
       const first = fmt.welcome === "first";
       return `<div class="welcome"><h1>${first ? "Paste your first chord chart" : "Paste a chord chart"}</h1>
         <p>Copy a chart from anywhere and paste it into the editor. Chords written above the lyrics are lined up for you, and the title, key and tempo are filled in.</p>
-        <button class="btn primary" type="button" data-act="paste-chart">Paste chart</button>
         <p class="welcome-alt">Or start typing in the editor to write one from scratch.</p></div>`;
     }
     const song = parseSong(text), key = songKey(song), M = song.meta;
@@ -1456,7 +1454,6 @@ Time: 4/4
     insert(lead + "[" + v + "]\n");
   });
   chart.addEventListener("click", e => {
-    if (e.target.closest('[data-act="paste-chart"]')) { pasteClipboard(); return; }
     if (suppressClick) return;
     const c = e.target.closest("[data-pos]"); if (!c) return;
     selectSource(+c.dataset.pos, +c.dataset.len);
