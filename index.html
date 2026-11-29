@@ -266,6 +266,41 @@ details.syntax summary { cursor: pointer; color: var(--muted); padding: 4px 0; }
 .frange input { flex: 1; accent-color: var(--accent); }
 .frange output { font-variant-numeric: tabular-nums; font-size: 12px; color: var(--muted); width: 3.2em; text-align: right; }
 
+/* ---------- editing on the page ---------- */
+#chart [data-ln], #chart [data-head] { cursor: text; border-radius: 4px; }
+@media (hover: hover) {
+  #chart [data-ln]:hover, #chart [data-head]:hover { background: color-mix(in srgb, var(--accent-soft) 55%, transparent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent-soft) 55%, transparent); }
+  #chart .lseg .c:empty:hover::after { content: "+"; color: var(--accent); font-weight: 700; }
+  .addline { opacity: 0; }
+  .sec:hover .addline, .addline:focus-visible { opacity: 1; }
+}
+#chart .lseg .c:empty { cursor: copy; }
+#chart .plain-edit .lseg .c { min-height: .9em; }
+.lineedit { display: block; width: 100%; box-sizing: border-box; font-family: var(--f-code); font-size: .82em; padding: .35em .55em; margin: .15em 0 .35em; border: 1px solid var(--accent); border-radius: 6px; background: var(--paper); color: var(--ink); box-shadow: 0 0 0 3px var(--accent-soft); }
+.lineedit:focus { outline: none; }
+.addline { display: block; background: none; border: 0; color: var(--accent); font: 600 12px var(--f-ui); padding: .3em 0 0; cursor: pointer; }
+.addsec { margin-top: 1.6em; }
+.addsec select { font: 600 13px var(--f-ui); color: var(--accent); background: var(--paper); border: 1px dashed var(--accent); border-radius: 7px; padding: 6px 10px; cursor: pointer; }
+.pop { position: fixed; z-index: 45; width: min(300px, calc(100vw - 24px)); background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); padding: 10px; display: flex; flex-direction: column; gap: 8px; font-family: var(--f-ui); }
+.pop.wide { width: min(360px, calc(100vw - 24px)); }
+.pop-h { font-weight: 700; font-size: 13px; }
+.pop-in { height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); font: 600 16px var(--f-chord); }
+.pop-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.pop-chips button { min-width: 40px; height: 32px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); cursor: pointer; font: 600 16px var(--f-chord); }
+.pop-chips button:hover { border-color: var(--accent); background: var(--accent-soft); }
+.pop-chips .chord { font-size: 1em; color: var(--ink); }
+.pop-chips .q { font-size: .62em; vertical-align: .5em; }
+.pop-chips .acc .t { display: none; } .pop-chips .acc .g { display: inline; }
+.pop-acts { display: flex; gap: 6px; }
+.pop-acts .btn { height: 30px; }
+.pop-err { margin: 0; color: var(--red); font-size: 12px; }
+.pop-form { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pop-form label { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.pop-form label:nth-child(-n+2), .pop-form label:nth-child(9) { grid-column: 1 / -1; }
+.pop-form input { height: 32px; padding: 0 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); font: 14px var(--f-ui); text-transform: none; letter-spacing: 0; }
+.pop .dnote { margin: 0; }
+@media print { .addline, .addsec, .lineedit { display: none !important; } #chart .plain-edit .lseg .c { min-height: 0; } #chart [data-ln], #chart [data-head] { background: none !important; box-shadow: none !important; } }
+
 /* ---------- chord dragging ---------- */
 #chart .lyr .c [data-pos] { cursor: grab; touch-action: none; }
 .dragghost { position: fixed; left: 0; top: 0; pointer-events: none; z-index: 50; background: var(--paper); border: 1px solid var(--accent); border-radius: 5px; padding: .05em .35em; box-shadow: var(--shadow); font-size: calc(1.15em * var(--cs)); }
@@ -283,6 +318,10 @@ body.dragging, body.dragging * { cursor: grabbing !important; user-select: none;
 .aa-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .aa-text b { font-size: 13.5px; }
 .autoadd .foldername { white-space: normal; }
+.problems { font-size: 12.5px; }
+.problems summary { cursor: pointer; color: var(--red); font-weight: 600; }
+.problems ul { margin: 6px 0 0; padding-left: 18px; max-height: 160px; overflow-y: auto; color: var(--muted); display: flex; flex-direction: column; gap: 3px; }
+.problems li b { color: var(--ink); font-weight: 600; }
 .aa-acts { display: flex; gap: 6px; flex-wrap: wrap; }
 .aa-acts .btn { height: 30px; font-size: 13px; padding: 0 12px; }
 .folderrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -345,11 +384,11 @@ select#setAdd { width: 100%; }
 .toast button { margin-left: 10px; background: none; border: 1px solid currentColor; color: inherit; border-radius: 6px; padding: 3px 9px; cursor: pointer; font-weight: 600; }
 .toast { display: flex; align-items: center; max-width: calc(100vw - 32px); position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(20px + env(safe-area-inset-bottom, 0px)); background: var(--ink); color: var(--paper); padding: 9px 16px; border-radius: 8px; z-index: 40; font-weight: 500; }
 
+body.text-off .work { grid-template-columns: minmax(0, 1fr); }
+body.text-off .desk { display: none; }
 @media (max-width: 900px) {
   .work { grid-template-columns: minmax(0, 1fr); }
-  .tabs { display: inline-flex; }
-  body.tab-write .stagearea { display: none; }
-  body.tab-chart .desk { display: none; }
+  body.text-on .stagearea { display: none; }
   .desk { border-right: 0; }
   .stagearea { padding: 14px max(16px, env(safe-area-inset-right, 0px)) 24px max(16px, env(safe-area-inset-left, 0px)); }
   .sheet { padding: 1.4em 1.2em 1.8em; }
@@ -382,7 +421,7 @@ select#setAdd { width: 100%; }
 }
 </style>
 </head>
-<body class="tab-write">
+<body class="text-off">
 
 <header class="top">
   <div class="brand">
@@ -390,10 +429,7 @@ select#setAdd { width: 100%; }
     <span class="logo" aria-hidden="true"><i></i><i></i>Barline</span>
     <span class="songname" id="songname"></span>
   </div>
-  <div class="seg tabs" role="group" aria-label="View">
-    <button id="tabWrite" aria-pressed="true">Write</button>
-    <button id="tabChart" aria-pressed="false">Chart</button>
-  </div>
+  <button class="btn" id="textBtn" aria-pressed="false" title="Show the song as editable text">Edit text</button>
   <div class="spacer"></div>
   <div class="group" role="group" aria-label="Key and transpose">
     <label class="lbl opt" for="keySel">Key</label>
@@ -504,6 +540,7 @@ select#setAdd { width: 100%; }
       <button class="btn primary" id="pickFolder" type="button">Choose charts folder</button>
       <button class="btn" id="rescanFolder" type="button" hidden title="Look for new or changed charts">Rescan</button>
     </div>
+    <details class="problems" id="problems" hidden><summary></summary><ul id="problemList"></ul></details>
     <input type="file" id="folderInput" webkitdirectory multiple hidden>
   </div>
   <details class="find" id="find">
@@ -658,14 +695,17 @@ select#setAdd { width: 100%; }
     return { type: "lyric", segs, plain: !segs.some(s => s.chord) };
   }
 
+  let keepGapLn = -1; // a blank line being edited on the page stays visible
   function parseSong(text) {
     const song = { meta: {}, blocks: [], first: null, chords: [] };
     let cur = null, off = 0;
     const ensure = () => { if (!cur) { cur = { name: null, rows: [] }; song.blocks.push(cur); } };
-    for (const raw of text.split("\n")) {
+    const srcLines = text.split("\n");
+    for (let ln = 0; ln < srcLines.length; ln++) {
+      const raw = srcLines[ln];
       const t = raw.trim(), type = classify(raw);
       let m;
-      if (type === "blank") { if (cur && cur.rows.length) cur.rows.push({ type: "gap" }); }
+      if (type === "blank") { if (cur && (cur.rows.length || ln === keepGapLn)) cur.rows.push({ type: "gap", ln }); }
       else if (type === "meta") {
         m = t.match(META_RE);
         let k = m[1].toLowerCase(); if (k === "bpm") k = "tempo"; if (k === "by") k = "artist";
@@ -673,15 +713,15 @@ select#setAdd { width: 100%; }
       } else if (type === "section") {
         m = t.match(/^\[([^\]]+)\]\s*(.*)$/);
         const rest = m[2].trim(), xm = rest.match(/^x\s*(\d+)\s*(.*)$/i);
-        cur = { name: m[1].trim(), count: xm ? +xm[1] : null, note: xm ? xm[2] : rest, rows: [] };
+        cur = { name: m[1].trim(), count: xm ? +xm[1] : null, note: xm ? xm[2] : rest, rows: [], ln };
         song.blocks.push(cur);
-      } else if (type === "note") { ensure(); cur.rows.push({ type: "note", text: t.slice(1).trim() }); }
-      else if (type === "bars") { ensure(); cur.rows.push(parseBarLine(raw, off)); }
-      else { ensure(); cur.rows.push(parseLyricLine(raw, off)); }
+      } else if (type === "note") { ensure(); cur.rows.push({ type: "note", text: t.slice(1).trim(), ln }); }
+      else if (type === "bars") { ensure(); cur.rows.push({ ...parseBarLine(raw, off), ln }); }
+      else { ensure(); cur.rows.push({ ...parseLyricLine(raw, off), ln }); }
       off += raw.length + 1;
     }
     for (const b of song.blocks) {
-      while (b.rows.length && b.rows[b.rows.length - 1].type === "gap") b.rows.pop();
+      while (b.rows.length && b.rows[b.rows.length - 1].type === "gap" && b.rows[b.rows.length - 1].ln !== keepGapLn) b.rows.pop();
       for (const r of b.rows) {
         const toks = r.type === "bars" ? r.bars.flat() : r.type === "lyric" ? r.segs.map(s => s.chord).filter(Boolean) : [];
         for (const tk of toks) { const c = parseChord(tk.t); if (c) song.chords.push(c); }
@@ -747,8 +787,8 @@ select#setAdd { width: 100%; }
     if (!text.trim() && fmt && fmt.welcome) {
       const first = fmt.welcome === "first";
       return `<div class="welcome"><h1>${first ? "Paste your first chord chart" : "Paste a chord chart"}</h1>
-        <p>Copy a chart from anywhere and paste it into the editor. Chords written above the lyrics are lined up for you, and the title, key and tempo are filled in.</p>
-        <p class="welcome-alt">Or start typing in the editor to write one from scratch.</p></div>`;
+        <p>Copy a chart from anywhere and paste it here with Ctrl+V or ⌘V. Chords written above the lyrics are lined up for you, and the title, key and tempo are filled in.</p>
+        <p class="welcome-alt">Or <a href="#" data-act="start">start writing</a> one from scratch.</p></div>`;
     }
     const song = parseSong(text), key = songKey(song), M = song.meta;
     const meta = [], sheetStyle = fmt && fmt.style === "sheet";
@@ -766,23 +806,25 @@ select#setAdd { width: 100%; }
       if (M.capo) meta.push(`Capo <b>${esc(M.capo)}</b>`);
       if (M.feel) meta.push(esc(M.feel));
     }
-    let h = `<header class="ch-head"><div><h1 class="ch-title">${esc(M.title || "Untitled")}</h1>${M.artist ? `<div class="ch-artist">${esc(M.artist)}</div>` : ""}</div><div class="ch-meta">${sheetStyle ? meta.join(" | ") : meta.map(x => `<span>${x}</span>`).join("")}</div></header>`;
+    let h = `<header class="ch-head"${fmt && fmt.editable ? ' data-head title="Edit song details"' : ""}><div><h1 class="ch-title">${esc(M.title || "Untitled")}</h1>${M.artist ? `<div class="ch-artist">${esc(M.artist)}</div>` : ""}</div><div class="ch-meta">${sheetStyle ? meta.join(" | ") : meta.map(x => `<span>${x}</span>`).join("")}</div></header>`;
     if (!song.blocks.length) return h + '<p class="empty">Add lyrics and chords in the editor, or paste a chord chart.</p>';
     const grid = +fmt.grid || 4;
     h += '<div class="body">';
+    const ed = !!(fmt && fmt.editable), L = ln => ed && ln != null ? ` data-ln="${ln}"` : "";
     for (const b of song.blocks) {
       h += '<section class="sec">';
-      if (b.name) h += `<div class="sec-h"><span class="mark">${esc(b.name)}</span>${b.count ? `<span class="sec-x">×${b.count}</span>` : ""}${b.note ? `<span class="sec-note">${esc(b.note)}</span>` : ""}</div>`;
+      if (b.name) h += `<div class="sec-h"${L(b.ln)}><span class="mark">${esc(b.name)}</span>${b.count ? `<span class="sec-x">×${b.count}</span>` : ""}${b.note ? `<span class="sec-note">${esc(b.note)}</span>` : ""}</div>`;
       for (const r of b.rows) {
-        if (r.type === "gap") { h += '<div class="gap"></div>'; continue; }
-        if (r.type === "note") { h += `<p class="note">${esc(r.text)}</p>`; continue; }
+        if (r.type === "gap") { h += `<div class="gap"${L(r.ln)}></div>`; continue; }
+        if (r.type === "note") { h += `<p class="note"${L(r.ln)}>${esc(r.text)}</p>`; continue; }
         if (r.type === "lyric") {
+          if (r.plain && ed) { h += `<div class="lyr plain-edit"${L(r.ln)}>` + r.segs.map(s => `<span class="lseg"><span class="c"></span><span class="w" data-off="${s.pos}">${esc(s.text)}</span></span>`).join("") + "</div>"; continue; }
           if (r.plain) { h += `<div class="lyr plain"><span class="w" data-off="${r.segs[0] ? r.segs[0].pos : 0}">${esc(r.segs.map(s => s.text).join(""))}</span></div>`; continue; }
-          h += '<div class="lyr">' + r.segs.map(s => `<span class="lseg"><span class="c">${s.chord ? tokHTML(s.chord, nash, key) : ""}</span><span class="w" data-off="${s.pos}">${esc(s.text)}</span></span>`).join("") + "</div>";
+          h += `<div class="lyr"${L(r.ln)}>` + r.segs.map(s => `<span class="lseg"><span class="c">${s.chord ? tokHTML(s.chord, nash, key) : ""}</span><span class="w" data-off="${s.pos}">${esc(s.text)}</span></span>`).join("") + "</div>";
           continue;
         }
         const n = Math.max(grid, r.bars.length);
-        h += `<div class="line"><div class="row" style="--n:${n}">`;
+        h += `<div class="line"${L(r.ln)}><div class="row" style="--n:${n}">`;
         r.bars.forEach((bar, i) => {
           const last = i === r.bars.length - 1;
           const cls = ["bar", i === 0 && r.rs ? "rs" : "", last ? "last" : "", last && r.re ? "re" : "", last && r.dbl ? "dbl" : ""].filter(Boolean).join(" ");
@@ -790,9 +832,11 @@ select#setAdd { width: 100%; }
         });
         h += `</div><span class="rowx">${r.count ? "×" + r.count : ""}</span></div>`;
       }
+      if (ed) { const last = b.rows.length ? b.rows[b.rows.length - 1].ln : b.ln; if (last != null) h += `<button class="addline" type="button" data-after="${last}">+ Line</button>`; }
       h += "</section>";
     }
     h += "</div>";
+    if (ed) h += `<div class="addsec"><select data-addsec aria-label="Add a section"><option value="">+ Section</option>${["Intro", "Verse", "Pre-Chorus", "Chorus", "Bridge", "Solo", "Tag", "Interlude", "Outro", "Ending"].map(x => `<option>${x}</option>`).join("")}</select></div>`;
     const real = v => v && !/ here$/i.test(v);
     if (real(M.ccli) || real(M.copyright) || real(M.license)) {
       h += '<footer class="ch-foot">' + (real(M.ccli) ? `<div><b>CCLI Song # ${esc(M.ccli.replace(/^#\s*/, ""))}</b></div>` : "")
@@ -849,8 +893,8 @@ select#setAdd { width: 100%; }
   }
   // ---------- convert pasted "chords over lyrics" charts ----------
   const SECTION_WORDS = "intro|verse|pre-?chorus|chorus|post-?chorus|bridge|outro|solo|interlude|instrumental|tag|coda|refrain|hook|breakdown|ending|turnaround|vamp";
-  const SECTION_RE = new RegExp(`^\\[?\\s*((?:${SECTION_WORDS})(?:\\s*\\d+)?)\\s*\\]?\\s*:?\\s*(?:[(\\[]?\\s*(x\\s*\\d+)\\s*[)\\]]?)?\\s*$`, "i");
-  const SECTION_LEAD_RE = new RegExp(`^\\[?\\s*((?:${SECTION_WORDS})(?:\\s*\\d+)?)\\s*\\]?\\s*:\\s*(.+)$`, "i");
+  const SECTION_RE = new RegExp(`^\\[?\\s*((?:${SECTION_WORDS})(?:\\s*\\d+[a-z]?)?)\\s*\\]?\\s*:?\\s*(?:[(\\[]?\\s*(x\\s*\\d+)\\s*[)\\]]?)?\\s*$`, "i");
+  const SECTION_LEAD_RE = new RegExp(`^\\[?\\s*((?:${SECTION_WORDS})(?:\\s*\\d+[a-z]?)?)\\s*\\]?\\s*:\\s*(.+)$`, "i");
   const cleanTok = t => t.replace(/^\(+|\)+$/g, "").replace(/\*+$/, "");
   function chordTokens(line) {
     // returns [{col, chord}] when every token on the line is chord-like, else null
@@ -890,7 +934,7 @@ select#setAdd { width: 100%; }
       const chords = chordTokens(line);
       const next = lines[i + 1];
       const nextIsLyric = next != null && next.trim() && !chordTokens(next) && !SECTION_RE.test(next.trim())
-        && !META_RE.test(next.trim()) && !/^\[[^\]]+\]\s*(x\s*\d+)?$/i.test(next.trim()) && !next.includes("|");
+        && !META_RE.test(next.trim()) && !/\[[^\]]+\]/.test(next) && !next.includes("|");
       if (chords && nextIsLyric) {
         let lyr = next.replace(/\s+$/, "");
         for (let j = chords.length - 1; j >= 0; j--) {
@@ -1121,7 +1165,7 @@ Time: 4/4
   function render() {
     const text = ta.value, f = fmtOf(cur());
     const hasSongs = state.songs.some(x => !x.draft && x.text.trim());
-    chart.innerHTML = chartHTML(text, state.nash, { ...f, welcome: hasSongs ? "more" : "first" });
+    chart.innerHTML = chartHTML(text, state.nash, { ...f, welcome: hasSongs ? "more" : "first", editable: true });
     applyFmt(chart, f);
     const pgTitle = (parseSong(text).meta.title || "Untitled").replace(/["\\]/g, "");
     $("pageStyle").textContent = `@page { size: ${f.paper === "a4" ? "A4" : "letter"}; margin: ${f.paper === "a4" ? "14mm" : "0.55in"};`
@@ -1190,6 +1234,12 @@ Time: 4/4
       : "Chords go in as <b>bars</b>. In a lyric line they go in as [brackets].";
   }
   function insert(text) {
+    if (ta.offsetParent === null) { // text editor hidden: change the song directly (page undo covers it)
+      const s0 = ta.selectionStart, e0 = ta.selectionEnd;
+      applyText(ta.value.slice(0, s0) + text + ta.value.slice(e0));
+      try { ta.setSelectionRange(s0 + text.length, s0 + text.length); } catch (e) {}
+      return;
+    }
     ta.focus();
     const s = ta.selectionStart, e = ta.selectionEnd;
     let ok = false;
@@ -1212,6 +1262,7 @@ Time: 4/4
   }
   function setText(text) {
     const pos = ta.selectionStart;
+    if (text !== ta.value) { undoStack.push(ta.value); redoStack.length = 0; }
     ta.value = text;
     try { ta.setSelectionRange(pos, pos); } catch (e) {}
     onEdit();
@@ -1223,9 +1274,22 @@ Time: 4/4
     if (s.source) s.source.clean = false;
     schedule(); save();
   }
+  // Changes made on the page go through here so they can be undone with Ctrl+Z / ⌘Z
+  const undoStack = [], redoStack = [];
+  function applyText(t) {
+    if (t === ta.value) return;
+    undoStack.push(ta.value); if (undoStack.length > 300) undoStack.shift();
+    redoStack.length = 0;
+    ta.value = t; onEdit(); cancelAnimationFrame(rq); render();
+  }
+  function undoRedo(redo) {
+    const from = redo ? redoStack : undoStack, to = redo ? undoStack : redoStack;
+    if (!from.length) { toast(redo ? "Nothing to redo" : "Nothing to undo"); return; }
+    to.push(ta.value); ta.value = from.pop(); onEdit(); cancelAnimationFrame(rq); render();
+  }
   function transpose(n) { setText(transposeText(ta.value, n)); toast(n > 0 ? "Up a semitone" : "Down a semitone"); }
   function selectSource(pos, len) {
-    if (document.body.classList.contains("tab-chart") && window.matchMedia("(max-width: 900px)").matches) setTab("write");
+    if (!state.showText) setTextMode(true);
     ta.focus({ preventScroll: true });
     ta.setSelectionRange(pos, pos + len);
     const lineNo = ta.value.slice(0, pos).split("\n").length - 1;
@@ -1238,6 +1302,7 @@ Time: 4/4
     const prev = cur();
     if (prev && prev.draft && prev.id !== id) state.songs = state.songs.filter(x => x !== prev);
     state.current = id;
+    undoStack.length = 0; redoStack.length = 0; closePop();
     ta.value = cur().text;
     render(); renderFmt(); save();
   }
@@ -1411,10 +1476,14 @@ Time: 4/4
     $("numsBtn").setAttribute("aria-checked", on);
     render(); save();
   }
-  function setTab(t) {
-    document.body.classList.toggle("tab-write", t === "write");
-    document.body.classList.toggle("tab-chart", t === "chart");
-    $("tabWrite").setAttribute("aria-pressed", t === "write"); $("tabChart").setAttribute("aria-pressed", t === "chart");
+  // the page is the editor; the text editor is shown with Edit text
+  function setTab(t) { if (t === "text") setTextMode(true); }
+  function setTextMode(on) {
+    state.showText = !!on;
+    document.body.classList.toggle("text-on", !!on);
+    document.body.classList.toggle("text-off", !on);
+    $("textBtn").setAttribute("aria-pressed", String(!!on));
+    $("textBtn").textContent = on ? "Hide text" : "Edit text";
   }
   function slug(s) { return (s || "untitled").replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "-").toLowerCase() || "untitled"; }
 
@@ -1506,10 +1575,181 @@ Time: 4/4
     const lead = !before ? "" : before.endsWith("\n\n") ? "" : before.endsWith("\n") ? "\n" : "\n\n";
     insert(lead + "[" + v + "]\n");
   });
+  // ---------- editing on the page ----------
+  const pop = document.createElement("div"); pop.className = "pop"; pop.hidden = true; document.body.appendChild(pop);
+  function closePop() { pop.hidden = true; pop.innerHTML = ""; pop.classList.remove("wide"); }
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && !pop.hidden) closePop(); });
+  function placePop(anchor) {
+    pop.hidden = false;
+    const r = anchor.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
+    let left = Math.max(12, Math.min(r.left, innerWidth - w - 12));
+    let top = r.bottom + 8; if (top + h > innerHeight - 12) top = Math.max(12, r.top - h - 8);
+    pop.style.left = left + "px"; pop.style.top = top + "px";
+  }
+  document.addEventListener("mousedown", e => { if (!pop.hidden && !pop.contains(e.target) && !e.target.closest("#chart [data-pos], #chart .lseg .c, #chart [data-head]")) closePop(); });
+  function keyChordNames() {
+    const k = songKey(parseSong(ta.value)) || { idx: 0, minor: false };
+    const names = useFlats(k) ? FL : SH;
+    const set = k.minor ? [[0, "m"], [2, "dim"], [3, ""], [5, "m"], [7, "m"], [8, ""], [10, ""], [7, ""]] : [[0, ""], [2, "m"], [4, "m"], [5, ""], [7, ""], [9, "m"], [10, ""], [11, "dim"]];
+    return set.map(([d, q]) => names[(k.idx + d) % 12] + q);
+  }
+  // chord menu: change, pick from the key, or delete; or add a chord above a word
+  function openChordPop(anchor, mode, at, len) {
+    const curTxt = mode === "edit" ? ta.value.slice(at, at + len) : "";
+    pop.innerHTML = `<div class="pop-h">${mode === "edit" ? "Change chord" : "Add chord"}</div>
+      <input class="pop-in" id="popChord" value="${esc(curTxt)}" placeholder="e.g. G, Em7, D/F#" autocomplete="off" spellcheck="false" aria-label="Chord">
+      <div class="pop-chips">${keyChordNames().map(n => `<button type="button" data-chord="${esc(n)}">${tokHTML({ t: n, pos: null }, false, null)}</button>`).join("")}</div>
+      <div class="pop-acts"><button class="btn primary" type="button" data-pact="ok">${mode === "edit" ? "Change" : "Add"}</button>${mode === "edit" ? '<button class="btn danger" type="button" data-pact="del">Delete</button>' : ""}</div>
+      <p class="pop-err" hidden>That isn't a chord Barline recognises.</p>`;
+    placePop(anchor);
+    const input = $("popChord"); input.focus(); input.select();
+    const apply = name => {
+      name = name.trim();
+      if (!name) return;
+      if (!parseChord(name) && !NC_RE.test(name)) { pop.querySelector(".pop-err").hidden = false; return; }
+      const v = ta.value;
+      closePop();
+      if (mode === "edit") applyText(v.slice(0, at) + name + v.slice(at + len));
+      else applyText(v.slice(0, at) + "[" + name + "]" + v.slice(at));
+    };
+    pop.onclick = e => {
+      const c = e.target.closest("[data-chord]"); if (c) return apply(c.dataset.chord);
+      const a = e.target.closest("[data-pact]"); if (!a) return;
+      if (a.dataset.pact === "ok") apply(input.value);
+      else { closePop(); deleteChordAt(at, len); }
+    };
+    input.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); apply(input.value); } else if (e.key === "Escape") closePop(); };
+  }
+  function deleteChordAt(at, len) {
+    const v = ta.value;
+    let a = at, b = at + len;
+    if (v[a - 1] === "[" && v.indexOf("]", at) >= 0) { a = v.lastIndexOf("[", at); b = v.indexOf("]", at) + 1; } // [chord] in a lyric
+    else if (v[b] === " ") b++; else if (v[a - 1] === " ") a--; // chord in a bar line
+    applyText(v.slice(0, a) + v.slice(b));
+    toast("Chord deleted", "Undo", () => undoRedo(false));
+  }
+  // song details: title, artist, key, tempo…
+  const DETAIL_FIELDS = ["title", "artist", "key", "tempo", "time", "capo", "feel", "ccli", "copyright", "license"];
+  function setMeta(k, v) {
+    const lines = ta.value.split("\n");
+    const re = new RegExp(`^\\s*(${FIELD_RE[k]})\\s*:`, "i");
+    const i = lines.findIndex(l => re.test(l));
+    v = v.trim();
+    if (!v) { if (i >= 0) lines.splice(i, 1); }
+    else if (i >= 0) lines[i] = HEAD_NAME[k] + ": " + v;
+    else {
+      let end = 0; while (end < lines.length && META_RE.test(lines[end].trim())) end++;
+      let at = end;
+      for (let j = 0; j < end; j++) { const m = lines[j].trim().match(META_RE); if (HEAD_ORDER.indexOf(metaKey(m[1])) > HEAD_ORDER.indexOf(k)) { at = j; break; } }
+      lines.splice(at, 0, HEAD_NAME[k] + ": " + v);
+      if (end === 0 && lines[1] !== undefined && lines[1].trim()) lines.splice(1, 0, "");
+    }
+    applyText(lines.join("\n"));
+  }
+  function openDetails(anchor) {
+    const M = parseSong(ta.value).meta, val = k => (M[k] && !/ here$/i.test(M[k]) ? M[k] : "");
+    const label = { title: "Title", artist: "Artist / writers", key: "Key", tempo: "Tempo (BPM)", time: "Time", capo: "Capo", feel: "Feel", ccli: "CCLI song #", copyright: "Copyright", license: "CCLI licence #" };
+    pop.innerHTML = `<div class="pop-h">Song details</div><div class="pop-form">${DETAIL_FIELDS.map(k => `<label><span>${label[k]}</span><input data-meta="${k}" value="${esc(val(k))}" autocomplete="off"></label>`).join("")}</div>
+      <p class="dnote">The Key here is a label. Use the Key menu in the toolbar to transpose.</p>`;
+    pop.classList.add("wide"); placePop(anchor);
+    pop.querySelector("input").focus();
+    let t;
+    pop.oninput = e => { const inp = e.target.closest("[data-meta]"); if (!inp) return; clearTimeout(t); t = setTimeout(() => setMeta(inp.dataset.meta, inp.value), 250); };
+    pop.onkeydown = e => { if (e.key === "Escape" || e.key === "Enter") { clearTimeout(t); const inp = e.target.closest("[data-meta]"); if (inp) setMeta(inp.dataset.meta, inp.value); closePop(); } };
+    pop.onclick = null;
+  }
+  // one line edited in place
+  let lineEd = null;
+  function rowFor(ln) { return chart.querySelector(`[data-ln="${ln}"]`); }
+  function openLineEditor(ln, opts = {}) {
+    const el = rowFor(ln); if (!el) return;
+    closePop();
+    const lines = ta.value.split("\n"), original = lines[ln] ?? "";
+    const input = document.createElement("input");
+    input.className = "lineedit"; input.value = original; input.spellcheck = false;
+    input.setAttribute("aria-label", "Edit line"); input.placeholder = opts.isNew ? "Type a line. Put chords in brackets, like [G]Hello" : "";
+    el.hidden = true; el.after(input);
+    input.focus();
+    const caret = opts.caret === "start" ? 0 : typeof opts.caret === "number" ? opts.caret : input.value.length;
+    input.setSelectionRange(caret, caret);
+    const state0 = { ln, input, el, done: false, isNew: !!opts.isNew };
+    lineEd = state0;
+    const finish = (value, then) => {
+      if (state0.done) return; state0.done = true; lineEd = null; keepGapLn = -1;
+      const ls = ta.value.split("\n");
+      if (value === null) { if (state0.isNew) { ls.splice(ln, 1); applyText(ls.join("\n")); } else { input.remove(); el.hidden = false; } return then && then(); }
+      if (state0.isNew && !value.trim() && !then) ls.splice(ln, 1); else ls[ln] = value;
+      const changed = ls.join("\n") !== ta.value;
+      if (changed) applyText(ls.join("\n")); else { input.remove(); el.hidden = false; }
+      if (then) then();
+    };
+    input.addEventListener("keydown", e => {
+      const v = input.value, at = input.selectionStart;
+      if (e.key === "Enter") {
+        e.preventDefault();
+        // split the line at the cursor and keep typing on a new line
+        const ls = ta.value.split("\n"); ls[ln] = v.slice(0, at); ls.splice(ln + 1, 0, v.slice(at));
+        state0.done = true; lineEd = null;
+        keepGapLn = ln + 1; applyText(ls.join("\n"));
+        openLineEditor(ln + 1, { caret: "start", isNew: !v.slice(at).trim() });
+      } else if (e.key === "Escape") { e.preventDefault(); finish(null); }
+      else if (e.key === "Backspace" && at === 0 && input.selectionEnd === 0 && ln > 0 && rowFor(ln - 1)) {
+        e.preventDefault();
+        const ls = ta.value.split("\n"), prevLen = ls[ln - 1].length; ls[ln - 1] += v; ls.splice(ln, 1);
+        state0.done = true; lineEd = null; keepGapLn = ls[ln - 1].trim() ? -1 : ln - 1;
+        applyText(ls.join("\n")); openLineEditor(ln - 1, { caret: prevLen });
+      } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+        const rows = [...chart.querySelectorAll("[data-ln]")].map(r => +r.dataset.ln).filter(x => x !== ln);
+        const target = e.key === "ArrowUp" ? Math.max(...rows.filter(x => x < ln), -1) : Math.min(...rows.filter(x => x > ln), Infinity);
+        if (target < 0 || target === Infinity) return;
+        e.preventDefault();
+        finish(v, () => { const shift = state0.isNew && !v.trim() && target > ln ? -1 : 0; openLineEditor(target + shift); });
+      }
+    });
+    input.addEventListener("blur", () => setTimeout(() => { if (!state0.done && document.activeElement !== input) finish(input.value); }, 0));
+  }
+  function addLineAfter(ln) {
+    const ls = ta.value.split("\n"); ls.splice(ln + 1, 0, "");
+    keepGapLn = ln + 1; applyText(ls.join("\n")); openLineEditor(ln + 1, { isNew: true });
+  }
+  function addSection(name) {
+    const ls = ta.value.replace(/\s+$/, "").split("\n");
+    if (ls.length && ls[0] !== "") ls.push("");
+    ls.push("[" + name + "]", "");
+    keepGapLn = ls.length - 1; applyText(ls.join("\n")); openLineEditor(ls.length - 1, { isNew: true });
+  }
   chart.addEventListener("click", e => {
     if (suppressClick) return;
-    const c = e.target.closest("[data-pos]"); if (!c) return;
-    selectSource(+c.dataset.pos, +c.dataset.len);
+    const start = e.target.closest('[data-act="start"]');
+    if (start) { e.preventDefault(); keepGapLn = 1; applyText("[Verse]\n"); openLineEditor(1, { isNew: true }); return; }
+    const c = e.target.closest("[data-pos]");
+    if (c) {
+      if (state.showText) selectSource(+c.dataset.pos, +c.dataset.len);
+      else openChordPop(c, "edit", +c.dataset.pos, +c.dataset.len);
+      return;
+    }
+    const slot = e.target.closest(".lseg .c");
+    if (slot && !slot.firstElementChild) { const w = slot.nextElementSibling; if (w && w.dataset.off) openChordPop(slot, "add", +w.dataset.off, 0); return; }
+    const add = e.target.closest(".addline"); if (add) { addLineAfter(+add.dataset.after); return; }
+    const head = e.target.closest("[data-head]"); if (head) { openDetails(head); return; }
+    const row = e.target.closest("[data-ln]"); if (row) { openLineEditor(+row.dataset.ln); return; }
+  });
+  chart.addEventListener("change", e => { const sel = e.target.closest("[data-addsec]"); if (sel && sel.value) { const v = sel.value; sel.value = ""; addSection(v); } });
+  // Ctrl+Z / ⌘Z for changes made on the page
+  document.addEventListener("keydown", e => {
+    if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== "z" || e.target.closest("input, textarea, select") || !$("stage").hidden) return;
+    e.preventDefault(); undoRedo(e.shiftKey);
+  });
+  // paste a chart anywhere on the page
+  document.addEventListener("paste", e => {
+    if (e.target.closest("input, textarea, select, [contenteditable]") || !$("stage").hidden || !$("scrim").hidden) return;
+    const txt = e.clipboardData && e.clipboardData.getData("text/plain"); if (!txt || !txt.trim()) return;
+    e.preventDefault();
+    const before = ta.value;
+    ta.setSelectionRange(before.length, before.length);
+    const dt = new DataTransfer(); dt.setData("text/plain", txt);
+    ta.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
+    if (ta.value === before) applyText(before + (before && !before.endsWith("\n") ? "\n" : "") + txt.replace(/\r\n?/g, "\n"));
   });
 
   $("up").addEventListener("click", () => transpose(1));
@@ -1560,8 +1800,7 @@ Time: 4/4
     if (e.key === "Escape") { if (!$("stage").hidden) closeStage(); else if (!$("scrim").hidden) closePanels(); }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "p") { /* browser print uses the print stylesheet */ }
   });
-  $("tabWrite").addEventListener("click", () => setTab("write"));
-  $("tabChart").addEventListener("click", () => setTab("chart"));
+  $("textBtn").addEventListener("click", () => { closePop(); setTextMode(!state.showText); save(); if (state.showText) ta.focus(); });
 
   $("openSongs").addEventListener("click", () => openPanel("drawer"));
   $("openFmt").addEventListener("click", () => openPanel("fmt"));
@@ -1597,7 +1836,7 @@ Time: 4/4
     renderList(); toast(`Deleted “${title}”`);
   });
   $("copy").addEventListener("click", () => {
-    const fallback = () => { closePanels(); setTab("write"); ta.focus(); ta.select(); toast("Text selected. Press Ctrl+C or ⌘C to copy."); };
+    const fallback = () => { closePanels(); setTextMode(true); ta.focus(); ta.select(); toast("Text selected. Press Ctrl+C or ⌘C to copy."); };
     try { navigator.clipboard.writeText(ta.value).then(() => toast("Song text copied"), fallback); } catch (e) { fallback(); }
   });
   $("dlSong").addEventListener("click", () => {
@@ -1882,6 +2121,14 @@ Time: 4/4
     if (syncing) return; syncing = true;
     const ignored = new Set(state.ignoredFiles || []);
     let added = 0, updated = 0, failed = 0, done = 0;
+    const problems = [];
+    const convert = async (file, key) => {
+      const text = buildSongText(await chartFromFile(file), file.name);
+      const song = parseSong(text);
+      if (!song.blocks.some(b => b.rows.some(r => r.type !== "gap"))) throw new Error("no chords or lyrics could be read from it");
+      if (!song.chords.length) problems.push({ file: key, reason: "added, but no chords were found in it" });
+      return text;
+    };
     const total = localIndex.length;
     for (const entry of localIndex) {
       done++;
@@ -1893,15 +2140,21 @@ Time: 4/4
         const file = await entry.getFile();
         if (have) {
           if (have.source.clean && file.lastModified > have.source.mod) {
-            have.text = buildSongText(await chartFromFile(file), file.name); have.source.mod = file.lastModified; have.updated = Date.now(); updated++;
+            have.text = await convert(file, key); have.source.mod = file.lastModified; have.updated = Date.now(); updated++;
             if (have.id === state.current) ta.value = have.text;
           }
           continue;
         }
-        addImported(entry, file, buildSongText(await chartFromFile(file), file.name)); added++;
-      } catch (err) { failed++; }
+        addImported(entry, file, await convert(file, key)); added++;
+      } catch (err) { failed++; problems.push({ file: key, reason: err && err.message ? err.message : "it couldn't be read" }); }
     }
     syncing = false;
+    const pb = $("problems");
+    pb.hidden = !problems.length;
+    if (problems.length) {
+      pb.querySelector("summary").textContent = `${problems.length} chart${problems.length === 1 ? "" : "s"} need${problems.length === 1 ? "s" : ""} attention`;
+      $("problemList").innerHTML = problems.map(x => `<li><b>${esc(x.file)}</b>: ${esc(x.reason)}</li>`).join("");
+    }
     setFolderLabel(`${total} chart${total === 1 ? "" : "s"} · all in your library`);
     save(); renderList(); renderLocal(); render();
     const parts = [];
@@ -1946,6 +2199,43 @@ Time: 4/4
       document.head.appendChild(sc);
     });
   }
+  // ---------- OCR for charts saved as pictures ----------
+  function loadScript(src) {
+    return new Promise((res, rej) => { const sc = document.createElement("script"); sc.src = src; sc.onload = res; sc.onerror = () => rej(new Error("a reader didn't load (are you offline?)")); document.head.appendChild(sc); });
+  }
+  let ocrWorker = null;
+  async function getOcr() {
+    if (ocrWorker) return ocrWorker;
+    ocrWorker = (async () => {
+      if (!window.Tesseract) await loadScript("https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js");
+      return window.Tesseract.createWorker("eng");
+    })();
+    ocrWorker.catch(() => { ocrWorker = null; });
+    return ocrWorker;
+  }
+  async function ocrCanvasItems(canvas, scale) {
+    const worker = await getOcr();
+    const { data } = await worker.recognize(canvas);
+    const items = [];
+    for (const line of data.lines || []) {
+      const h = Math.max(1, line.bbox.y1 - line.bbox.y0);
+      const base = line.baseline && line.baseline.y1 ? (line.baseline.y0 + line.baseline.y1) / 2 : line.bbox.y1;
+      for (const wd of line.words || []) {
+        let t = (wd.text || "").trim();
+        if (!t || wd.confidence < 25) continue;
+        if (t.length === 2 && /[A-G]/.test(t[0]) && t[1] === t[0].toLowerCase()) t = t[0]; // bold "C" read as "Cc"
+        if (/^[|>»<«•·*©®]+$/.test(t)) continue; // logos and marks
+        items.push({ s: t, x: wd.bbox.x0 / scale, w: (wd.bbox.x1 - wd.bbox.x0) / scale, base: base / scale, size: h * 1.25 / scale });
+      }
+    }
+    return items;
+  }
+  async function ocrPageItems(page) {
+    const scale = 2.5, vp = page.getViewport({ scale });
+    const c = document.createElement("canvas"); c.width = Math.ceil(vp.width); c.height = Math.ceil(vp.height);
+    await page.render({ canvasContext: c.getContext("2d"), viewport: vp }).promise;
+    return ocrCanvasItems(c, scale);
+  }
   const titleCase = t => t.split(/(\s+|-)/).map(w => /\d/.test(w) ? w : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join("");
   async function pdfToChart(file) {
     const lib = await loadPdfJs();
@@ -1954,9 +2244,10 @@ Time: 4/4
     let copyright = null;
     for (let pn = 1; pn <= pdf.numPages; pn++) {
       const page = await pdf.getPage(pn), vp = page.getViewport({ scale: 1 }), tc = await page.getTextContent();
-      const items = tc.items.filter(it => it.str && it.str.trim()).map(it => ({
+      let items = tc.items.filter(it => it.str && it.str.trim()).map(it => ({
         s: it.str.normalize("NFKC"), x: it.transform[4], base: vp.height - it.transform[5], size: Math.hypot(it.transform[2], it.transform[3]) || 10, w: it.width,
       }));
+      if (!items.length) items = await ocrPageItems(page); // a picture of a chart: read the text with OCR
       if (!items.length) continue;
       const sizes = items.map(i => i.size).sort((a, b) => a - b), bodySize = sizes[Math.floor(sizes.length / 2)];
       // group into rows by baseline (raised extensions like the 7 in C#m7 stay in their chord's row)
@@ -1979,6 +2270,13 @@ Time: 4/4
       }
       rows.forEach(r => r.items.sort((a, b) => a.x - b.x));
       rows.sort((a, b) => a.base - b.base);
+      // drop what a browser adds when printing a web page (date, page title, web address, "1/1")
+      for (let k = rows.length - 1; k >= 0; k--) {
+        const r = rows[k], t = joinItems(r.items, bodySize).trim();
+        const edge = r.base < vp.height * 0.05 || r.base > vp.height * 0.955;
+        if ((edge && r.size <= bodySize * 1.1) || isPageFurniture(t)) rows.splice(k, 1);
+      }
+      if (!rows.length) continue;
       // two-column layout?
       const mid = vp.width / 2;
       const crosses = it => it.x < mid - 4 && it.x + it.w > mid + 4;
@@ -1987,8 +2285,10 @@ Time: 4/4
       const footerRe = /^(CCLI Song|CCLI Licen[cs]e|©|For use solely|\(c\)\s)/i;
       const rowText = r => joinItems(r.items, bodySize);
       // page 1 header: rows above the first section label or chord row
-      const isSectionRow = r => { const t = rowText(r).trim(); return t.length <= 30 && /[A-Z]/.test(t) && !/[a-z]/.test(t) && !chordRow(r.items, bodySize); };
-      const firstBody = rows.find(r => isSectionRow(r) || chordRow(r.items, bodySize));
+      // on a two-column page, check each column's half of a row on its own
+      const parts = r => twoCol && !r.items.some(crosses) ? [r.items.filter(it => it.x < mid), r.items.filter(it => it.x >= mid)].filter(x => x.length) : [r.items];
+      const isBodyPart = its => chordRow(its, bodySize) || isSectionText(joinItems(its, bodySize).trim());
+      const firstBody = rows.find(r => parts(r).some(isBodyPart));
       const headTop = firstBody ? firstBody.base - bodySize * 0.6 : Infinity;
       const left = [], right = [], tail = [];
       for (const r of rows) {
@@ -2049,35 +2349,81 @@ Time: 4/4
     }
     return real ? g : null;
   }
+  // "VERSE 1", "[Verse 1]", "Chorus:" and similar labels
+  function isSectionText(t) {
+    if (!t || t.length > 34) return false;
+    const inner = t.replace(/^\[\s*|\s*\]$/g, "");
+    if (/^\[[^\]]+\]$/.test(t) && !parseChord(inner) && !NC_RE.test(inner)) return true;
+    return SECTION_RE.test(t);
+  }
+  function isPageFurniture(t) {
+    return /^\d{1,2}\/\d{1,2}\/\d{2,4},?\s+\d{1,2}:\d{2}/.test(t) || /^(https?:\/\/|www\.)\S+$/i.test(t) || /^\d+\s*\/\s*\d+$/.test(t) || /^page \d+( of \d+)?$/i.test(t);
+  }
   function parseHeader(rows, meta, bodySize) {
     if (!rows.length) return;
     const texts = rows.map(r => ({ t: joinItems(r.items, bodySize).trim(), size: r.size }));
     const big = texts.reduce((a, b) => (b.size > a.size ? b : a));
-    meta.title = big.t;
+    let tt = titleFromLine(big.t);
+    if (!tt) { const m = big.t.match(/^(.+?)\s+by\s+(.+)$/i); if (m) tt = { title: m[1], artist: m[2] }; }
+    const clean = x => x.replace(/[\s>»|•·*]+$/, "").trim();
+    meta.title = clean(tt ? tt.title : big.t);
+    if (tt && tt.artist) meta.artist = clean(tt.artist);
     for (const { t } of texts) {
       if (t === big.t) continue;
       const k = t.match(/Key\s*[-:]\s*([A-G][#b♯♭]?m?)/i), tp = t.match(/Tempo\s*[-:]\s*(\d+)/i), tm = t.match(/Time\s*[-:]\s*(\d+\s*\/\s*\d+)/i);
       if (k || tp || tm) { if (k) meta.key = k[1]; if (tp) meta.tempo = tp[1]; if (tm) meta.time = tm[1].replace(/\s/g, ""); continue; }
-      if (!meta.artist && !/^\(/.test(t)) meta.artist = t;
+      if (!meta.artist && !/^\(/.test(t) && !/^(https?:\/\/|www\.)/i.test(t)) meta.artist = t;
     }
   }
   function rowsToLines(rows, size) {
     const out = [];
+    if (!rows.length) return out;
+    const text = r => joinItems(r.items, size).trim();
+    const colLeft = Math.min(...rows.map(r => r.items[0].x));
+    const colRight = Math.max(...rows.map(r => { const l = r.items[r.items.length - 1]; return l.x + l.w; }));
+    const isLyricRow = r => !!r && !chordRow(r.items, size) && !isSectionText(text(r)) && /[a-z]/i.test(text(r)) && !isPageFurniture(text(r));
+    const longRow = r => { const l = r.items[r.items.length - 1]; return l.x + l.w - colLeft > (colRight - colLeft) * 0.72; };
+    // a long lyric line that continues on the next row (narrow columns wrap)
+    const wraps = (a, b) => !!b && isLyricRow(b) && longRow(a) && b.base - a.base < size * 2 && /^[a-z(“"'‘’]/.test(text(b));
+    const realOf = g => g.filter(c => !c.note && (parseChord(c.t) || NC_RE.test(c.t)));
+    const notesOf = g => g.filter(c => c.note).map(c => c.t);
+    const sectionName = t => { const n = t.replace(/^\[\s*|\s*\]$/g, "").replace(/:$/, ""); return /[a-z]/.test(n) ? n : titleCase(n); };
     for (let i = 0; i < rows.length; i++) {
-      const r = rows[i], t = joinItems(r.items, size).trim();
+      const r = rows[i], t = text(r);
+      if (!t || isPageFurniture(t)) continue;
+      if (/^[-–—_=*·•]+$/.test(t)) { out.push(""); continue; }
       const chords = chordRow(r.items, size);
-      if (!chords && t.length <= 30 && /[A-Z]/.test(t) && !/[a-z]/.test(t)) { out.push("", "[" + titleCase(t) + "]"); continue; }
+      let m;
+      if (!chords && (m = t.match(SECTION_LEAD_RE)) && chordTokens(m[2])) { out.push("", "[" + sectionName(m[1]) + "]", chordTokens(m[2]).map(c => c.chord).join(" ")); continue; }
+      if (!chords && isSectionText(t)) { out.push("", "[" + sectionName(t) + "]"); continue; }
       if (chords) {
-        const notes = chords.filter(c => c.note).map(c => c.t);
-        const real = chords.filter(c => !c.note && (parseChord(c.t) || NC_RE.test(c.t)));
-        const next = rows[i + 1];
-        const nextIsLyric = next && next.base - r.base < size * 2.2 && !chordRow(next.items, size) && !/^[^a-z]*$/.test(joinItems(next.items, size));
-        if (nextIsLyric) { out.push(placeChords(real, next.items, size)); i++; }
-        else out.push(real.map(c => c.t).join(" "));
+        // a run of chord rows, then the lyric rows under them
+        const run = [r]; let j = i + 1;
+        while (j < rows.length && chordRow(rows[j].items, size) && rows[j].base - rows[j - 1].base < size * 2.2) run.push(rows[j++]);
+        const lyr = []; let l = j;
+        while (l < rows.length && lyr.length < run.length && isLyricRow(rows[l]) && rows[l].base - rows[l - 1].base < size * 2.2) lyr.push(rows[l++]);
+        let line, n, notes = [];
+        if (run.length >= 2 && lyr.length === run.length) {
+          // the chord line and its lyric both wrapped: pair them up and rejoin
+          line = run.map((cr, k) => { const g = chordRow(cr.items, size); notes.push(...notesOf(g)); return placeChords(realOf(g), lyr[k].items, size); }).join(" ");
+          n = l;
+        } else if (isLyricRow(rows[i + 1]) && rows[i + 1].base - r.base < size * 2.2) {
+          line = placeChords(realOf(chords), rows[i + 1].items, size); notes = notesOf(chords); n = i + 2;
+        } else {
+          out.push(realOf(chords).map(c => c.t).join(" "));
+          if (notesOf(chords).length) out.push("> " + notesOf(chords).join(" "));
+          continue;
+        }
+        while (wraps(rows[n - 1], rows[n])) { line += " " + text(rows[n]); n++; }
+        out.push(tidyLyric(line));
         if (notes.length) out.push("> " + notes.join(" "));
+        i = n - 1;
         continue;
       }
-      out.push(/^\(.*\)$/.test(t) ? "> " + t : t);
+      let line = t, n = i + 1;
+      while (wraps(rows[n - 1], rows[n])) { line += " " + text(rows[n]); n++; }
+      i = n - 1;
+      out.push(/^\(.*\)$/.test(line) ? "> " + line : line);
     }
     return out;
   }
@@ -2096,6 +2442,12 @@ Time: 4/4
       if (c.x > (end || 0) + size * 0.2) best = s.replace(/\s+$/, "").length;
       return { at: best, t: c.t, x: c.x };
     }).sort((a, b) => b.at - a.at || b.x - a.x);
+    for (const c of ins) {
+      // a chord one or two letters into a word belongs at the start of that word
+      let k = c.at; while (k > 0 && /\S/.test(s[k - 1]) && c.at - k < 3) k--;
+      if (k < c.at && (k === 0 || /\s/.test(s[k - 1])) && c.at - k <= (s.slice(k).match(/^\S*/)[0].length >= 4 ? 2 : 1)) c.at = k;
+    }
+    ins.sort((a, b) => b.at - a.at || b.x - a.x);
     for (const { at, t } of ins) s = s.slice(0, at) + "[" + t + "]" + s.slice(at);
     return tidyLyric(s);
   }
@@ -2262,6 +2614,7 @@ Time: 4/4
   renderMods();
   $("numsBtn").setAttribute("aria-checked", state.nash);
   ta.value = cur().text;
+  setTextMode(!!state.showText);
   render();
   restoreFolder();
   statusEl.textContent = storageOk ? "Saved" : "Not saved";
