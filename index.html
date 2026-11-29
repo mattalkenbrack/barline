@@ -446,6 +446,8 @@ body.text-off .desk { display: none; }
       <hr>
       <button id="numsBtn" role="menuitemcheckbox" aria-checked="false" title="Show chords as numbers relative to the key">Nashville numbers</button>
       <button id="themeBtn" title="Switch between light, dark and your device's setting">Theme: Auto</button>
+      <hr>
+      <button id="savePaste" title="Save exactly what you last pasted, to send if a chart pasted wrongly">Save last paste</button>
     </div>
   </div>
   <span class="status" id="status" aria-live="polite"></span>
@@ -924,7 +926,8 @@ body.text-off .desk { display: none; }
       const line = lines[i], t = line.trim();
       let m;
       if ((m = t.match(SECTION_RE)) && !/^\[[^\]]+\]$/.test(t)) {
-        const name = m[1].replace(/\s+/g, " ").replace(/^./, c => c.toUpperCase());
+        let name = m[1].replace(/\s+/g, " ").replace(/^./, c => c.toUpperCase());
+        if (!/[a-z]/.test(name)) name = titleCase(name);
         out.push(`[${name}]` + (m[2] ? " " + m[2].replace(/\s+/g, "") : "")); headers++; continue;
       }
       if ((m = t.match(SECTION_LEAD_RE)) && chordTokens(m[2])) {
@@ -949,6 +952,95 @@ body.text-off .desk { display: none; }
       out.push(t && !line.includes("|") && classify(line) === "lyric" ? tidy(line) : line.replace(/\s+$/, ""));
     }
     return { text: out.join("\n"), merged, headers, tidied };
+  }
+
+  // ---------- charts copied from a web page (HTML on the clipboard) ----------
+  let lastPaste = null; // kept so it can be saved for troubleshooting
+  function htmlToChart(html) {
+    let doc;
+    try { doc = new DOMParser().parseFromString(html, "text/html"); } catch (e) { return null; }
+    doc.querySelectorAll("script, style, img, svg, noscript, button, input, select, textarea, nav, iframe").forEach(n => n.remove());
+    const chordTextOf = el => el.textContent.replace(/\s+/g, "");
+    const isChordText = t => !!t && t.length <= 14 && (!!parseChord(t) || NC_RE.test(t));
+    const clsOf = el => (typeof el.className === "string" ? el.className : "") + " " + [...el.attributes].map(a => a.name).join(" ");
+    // elements holding one chord: by class name, else the most common kind of chord-only element
+    const all = [...doc.body.querySelectorAll("*")].filter(el => !el.querySelector("div, p, li, br") && isChordText(chordTextOf(el)));
+    let chordEls = all.filter(el => /chord/i.test(clsOf(el)) && !/lyric|word/i.test(clsOf(el)));
+    if (!chordEls.length) {
+      const sig = el => el.tagName + "." + (typeof el.className === "string" ? el.className : "");
+      const counts = {}; all.forEach(el => counts[sig(el)] = (counts[sig(el)] || 0) + 1);
+      const best = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
+      if (best && best[1] >= 3 && best[0].split(".")[1]) chordEls = all.filter(el => sig(el) === best[0]);
+    }
+    // keep the outermost chord element of nested ones
+    chordEls = chordEls.filter(el => !chordEls.some(o => o !== el && o.contains(el)));
+    const hasPre = doc.querySelector("pre");
+    if (!chordEls.length && !hasPre) return null;
+    const chordSet = new Set(chordEls);
+    const BLOCK = /^(DIV|P|LI|UL|OL|H[1-6]|TR|TABLE|TBODY|SECTION|ARTICLE|HEADER|FOOTER|BLOCKQUOTE|DD|DT|DL|FIGURE|MAIN|ASIDE)$/;
+    let out = "";
+    (function walk(node) {
+      for (const ch of node.childNodes) {
+        if (ch.nodeType === 3) {
+          // only whitespace between two elements (like separate writer names): mark it as a separator
+          const ps = ch.previousSibling, ns = ch.nextSibling, inl = n => n && n.nodeType === 1 && !BLOCK.test(n.tagName) && n.tagName !== "BR" && !chordSet.has(n);
+          if (!ch.nodeValue.trim() && inl(ps) && inl(ns)) { out += " \u2063 "; continue; }
+          out += ch.nodeValue.replace(/[\t\n\r ]+/g, " "); continue;
+        }
+        if (ch.nodeType !== 1) continue;
+        if (ch.tagName === "BR") { out += "\n"; continue; }
+        if (ch.tagName === "PRE") { out += "\n" + ch.textContent.replace(/\r\n?/g, "\n") + "\n"; continue; }
+        if (chordSet.has(ch)) { out += "[" + chordTextOf(ch) + "]"; continue; }
+        const block = BLOCK.test(ch.tagName);
+        if (block && !out.endsWith("\n")) out += "\n";
+        walk(ch);
+        if (block && !out.endsWith("\n")) out += "\n";
+      }
+    })(doc.body);
+    let lines = out.replace(/\u00a0/g, " ").split("\n").map(l => l.replace(/ {2,}/g, " ").trim());
+    lines = lines.map(l => {
+      if (!/\[/.test(l)) return l;
+      // a line of only chords, bars and beat dots is a bar line
+      if (!l.replace(/\[[^\]]+\]/g, "").replace(/[|.\s:%\/x\d]/gi, "")) return l.replace(/\[([^\]]+)\]/g, " $1 ").replace(/(^|\s)\.(?=\s|$)/g, "$1/").replace(/\s+/g, " ").trim();
+      return tidyLyric(l);
+    });
+    // one line per line, with a blank line before each section label
+    lines = lines.filter(l => l.replace(/\u2063/g, "").trim()).flatMap((l, i) => (i && SECTION_RE.test(l.replace(/\u2063/g, "").trim()) ? ["", l] : [l]));
+    return songSelectHeader(lines.join("\n").trim());
+  }
+  // SongSelect-style header ("Key - Bb | Tempo - 72 | Time - 4/4") and CCLI footer → Barline header lines
+  function songSelectHeader(text) {
+    const lines = text.split("\n"), vals = {};
+    const plainOf = l => l.replace(/\s*\u2063\s*/g, " ").replace(/\s+/g, " ").trim();
+    // footer
+    for (let i = lines.length - 1; i >= 0; i--) {
+      const t = lines[i].trim(); let m;
+      if ((m = t.match(/^CCLI Song\s*#?\s*(\d+)/i))) { vals.ccli = m[1]; lines.splice(i, 1); }
+      else if ((m = t.match(/^CCLI Licen[cs]e\s*#?\s*(\d+)/i))) { vals.license = m[1]; lines.splice(i, 1); }
+      else if (/^(For use solely|All rights reserved|www\.ccli\.com)/i.test(t)) lines.splice(i, 1);
+      else if (/^(©|\(c\)\s)/i.test(t)) {
+        let c = t.replace(/\s*\u2063\s*/g, " | ").replace(/^(©|\(c\))\s*/i, ""); let j = i + 1;
+        while (j < lines.length && lines[j].trim() && !/^(CCLI|For use)/i.test(lines[j].trim())) { c += " " + lines[j].trim(); j++; }
+        lines.splice(i, j - i);
+        vals.copyright = c.replace(/([a-z])([A-Z])/g, "$1 | $2").replace(/\s+/g, " ").trim();
+      }
+    }
+    // header: lines before the first section label or chord line
+    const isBody = l => { l = plainOf(l); return !!l && (SECTION_RE.test(l) || /\[[^\]]+\]/.test(l) || !!chordTokens(l) || /^\|.*\|$/.test(l)); };
+    const first = lines.findIndex(l => isBody(l));
+    const head = (first < 0 ? lines : lines.slice(0, first)).map(l => l.replace(/\s*\u2063\s*/g, " | ").replace(/(\s*\|\s*){2,}/g, " | ").replace(/^\s*\|\s*|\s*\|\s*$/g, "").replace(/\s+/g, " ").trim()).filter(Boolean);
+    const keyIdx = head.findIndex(l => /\bKey\s*[-:]\s*[A-G]/i.test(l));
+    if (keyIdx < 0 && !vals.ccli) return lines.map(plainOf).join("\n").trim();
+    for (const l of head) {
+      const k = l.match(/\bKey\s*[-:]\s*([A-G][#b♯♭]?m?)/i), tp = l.match(/Tempo\s*[-:]\s*(\d+)/i), tm = l.match(/Time\s*[-:]\s*(\d+\s*\/\s*\d+)/i);
+      if (k || tp || tm) { if (k) vals.key = k[1]; if (tp) vals.tempo = tp[1]; if (tm) vals.time = tm[1].replace(/\s/g, ""); continue; }
+      if (/^\(/.test(l)) continue;
+      if (!vals.title) { vals.title = l.replace(/\s*\|?\s*SongSelect.*$/i, "").replace(/\s*\|\s*$/, "").trim(); continue; }
+      if (!/^(https?:|www\.)/i.test(l)) vals.artist = vals.artist ? vals.artist + " | " + l : l;
+    }
+    const meta = [["Title", vals.title], ["Artist", vals.artist], ["Key", vals.key], ["Tempo", vals.tempo], ["Time", vals.time], ["CCLI", vals.ccli], ["Copyright", vals.copyright], ["License", vals.license]].filter(([, v]) => v).map(([k, v]) => k + ": " + v);
+    const body = (first < 0 ? [] : lines.slice(first)).map(plainOf).join("\n").trim();
+    return meta.join("\n") + "\n\n" + body;
   }
 
   // ---------- fill in the song header after a paste ----------
@@ -1274,6 +1366,13 @@ Time: 4/4
     if (s.source) s.source.clean = false;
     schedule(); save();
   }
+  // after pasting a whole chart, go back to the chart view
+  function afterChartPaste() {
+    if (lineEd) { lineEd.done = true; lineEd = null; }
+    keepGapLn = -1; closePop();
+    if (state.showText) setTextMode(false);
+    ta.blur(); cancelAnimationFrame(rq); render(); save();
+  }
   // Changes made on the page go through here so they can be undone with Ctrl+Z / ⌘Z
   const undoStack = [], redoStack = [];
   function applyText(t) {
@@ -1490,8 +1589,13 @@ Time: 4/4
   // ---------- events ----------
   ta.addEventListener("input", onEdit);
   ta.addEventListener("paste", e => {
-    const raw = e.clipboardData && e.clipboardData.getData("text/plain");
+    let raw = e.clipboardData && e.clipboardData.getData("text/plain");
+    const html = e.clipboardData && e.clipboardData.getData("text/html");
+    if (html || raw) lastPaste = { plain: raw || "", html: html || "", at: new Date().toISOString() };
+    if (html) { const fromHtml = htmlToChart(html); if (fromHtml) raw = fromHtml; }
+    else if (raw && /\bKey\s*-\s*[A-G]/.test(raw)) raw = songSelectHeader(raw);
     if (!raw) return;
+    if (/\n/.test(raw.trim())) setTimeout(afterChartPaste, 0);
     const r = convertChordsOverLyrics(raw);
     let s = ta.selectionStart, eSel = ta.selectionEnd;
     const prev = ta.value;
@@ -1706,6 +1810,19 @@ Time: 4/4
         finish(v, () => { const shift = state0.isNew && !v.trim() && target > ln ? -1 : 0; openLineEditor(target + shift); });
       }
     });
+    input.addEventListener("paste", e => {
+      const txt = e.clipboardData && e.clipboardData.getData("text/plain"), html = e.clipboardData && e.clipboardData.getData("text/html");
+      if (!txt || !/\n/.test(txt.trim())) return; // a short paste stays in this line
+      e.preventDefault();
+      finish(input.value);
+      const ls = ta.value.split("\n"), endOfLine = ls.slice(0, Math.min(ln, ls.length - 1) + 1).join("\n").length;
+      ta.setSelectionRange(endOfLine, endOfLine);
+      const dt = new DataTransfer(); dt.setData("text/plain", "\n" + txt); if (html) dt.setData("text/html", html);
+      const before = ta.value;
+      ta.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
+      if (ta.value === before) applyText(before.slice(0, endOfLine) + "\n" + txt + before.slice(endOfLine));
+      afterChartPaste();
+    });
     input.addEventListener("blur", () => setTimeout(() => { if (!state0.done && document.activeElement !== input) finish(input.value); }, 0));
   }
   function addLineAfter(ln) {
@@ -1748,6 +1865,7 @@ Time: 4/4
     const before = ta.value;
     ta.setSelectionRange(before.length, before.length);
     const dt = new DataTransfer(); dt.setData("text/plain", txt);
+    const html = e.clipboardData.getData("text/html"); if (html) dt.setData("text/html", html);
     ta.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
     if (ta.value === before) applyText(before + (before && !before.endsWith("\n") ? "\n" : "") + txt.replace(/\r\n?/g, "\n"));
   });
@@ -2453,13 +2571,19 @@ Time: 4/4
   }
   // Reads the clipboard and pastes it at the end of the editor, with the usual paste cleanup
   async function pasteClipboard() {
-    let clip = "";
-    try { clip = await navigator.clipboard.readText(); } catch (e) {}
+    let clip = "", html = "";
+    try {
+      const items = await navigator.clipboard.read();
+      for (const it of items) {
+        if (it.types.includes("text/html")) html = await (await it.getType("text/html")).text();
+        if (it.types.includes("text/plain")) clip = await (await it.getType("text/plain")).text();
+      }
+    } catch (e) { try { clip = await navigator.clipboard.readText(); } catch (e2) {} }
     setTab("write");
     ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
     if (!clip || !clip.trim()) { toast("Click in the editor and press Ctrl+V or ⌘V to paste"); return; }
     const before = ta.value;
-    const dt = new DataTransfer(); dt.setData("text/plain", clip);
+    const dt = new DataTransfer(); dt.setData("text/plain", clip); if (html) dt.setData("text/html", html);
     ta.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
     if (ta.value === before) insert(clip.replace(/\r\n?/g, "\n"));
   }
@@ -2591,6 +2715,13 @@ Time: 4/4
   document.querySelector(".ptabs").addEventListener("click", e => { const b = e.target.closest("[data-ptab]"); if (b) setPtab(b.dataset.ptab); });
   try { const t = localStorage.getItem("barline.ptab"); if (t && document.querySelector(`[data-ptab="${t}"]`)) setPtab(t); } catch (e) {}
 
+  $("savePaste").addEventListener("click", () => {
+    if (!lastPaste) { toast("Paste a chart first, then save it here"); return; }
+    const blob = new Blob([JSON.stringify(lastPaste, null, 2)], { type: "application/json" });
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "barline-paste.json";
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    toast("Saved barline-paste.json");
+  });
   // ---------- theme ----------
   const THEMES = { auto: "Theme: Auto", light: "Theme: Light", dark: "Theme: Dark" };
   function applyTheme() {
