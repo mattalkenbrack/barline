@@ -13,8 +13,9 @@ A quick chord chart editor that runs in the browser. Everything is in one file, 
 - **Transpose** with the toolbar, Alt+↑/↓, or the Key menu. Switch to Nashville numbers with one click.
 - **Lead sheet style** (the default): Verdana title and credits with a bold `Key - E | Tempo - 125 | Time - 4/4` line, Open Sans chart, bold uppercase section names, bold chords tight over the lyrics with raised extensions (C#m⁷, A², B⁽⁴⁾), two columns, no bar lines. Add `CCLI:`, `Copyright:` and `License:` lines to print a copyright block at the end. Format → Style → Barline switches back to the original look.
 - **Format panel:** fonts, chord and lyric sizes, chord colour, section label style, one or two columns, spacing, paper size.
-- **Sets:** in Songs → Sets, build an ordered set list (drag the ⠿ handle to reorder) and play it in stage view. Swipe, use the ‹ › buttons or the arrow keys to change songs. Page Down at the end of a song (or Page Up at the top) also moves on, which suits page-turner pedals.
+- **Sets:** in Songs → Sets, build an ordered set list (drag the ⠿ handle to reorder) and play it in stage view. Swipe, use the ‹ › buttons or the arrow keys to change songs. Page Down and Page Up work too, which suits page-turner pedals.
 - **Find chords online:** type a song and artist to open the search on Ultimate Guitar or Google, copy the chart, then click **Paste as new song** to create it with the title and artist filled in.
+- **Stage pages:** when a song is too big for the screen, stage view breaks it into screen-sized pages instead of scrolling, keeping sections and chord/lyric pairs together. Swipe, use Prev/Next, or press →/←, Page Down/Up or Space; in a set, paging past the last page moves to the next song.
 - **Fit to screen** in stage view scales each song so all of it is visible, using two columns on wide screens when that gives bigger text. A+ and A− switch back to manual size.
 - **Print / PDF** via the browser's print dialog (choose "Save as PDF").
 - **Song library** saved in the browser, plus .txt download and import. Stage view for performing.
