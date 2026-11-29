@@ -230,10 +230,13 @@ a.btn { text-decoration: none; color: var(--ink); }
 .pane { display: flex; flex-direction: column; gap: 12px; flex: 1; min-height: 0; }
 #setName { height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--paper); width: 100%; font-weight: 600; }
 .setlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; overflow: auto; flex: 1; min-height: 60px; }
-.setlist li { display: grid; grid-template-columns: 1.6em minmax(0, 1fr) auto auto auto; align-items: center; gap: 4px; padding: 3px 4px 3px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); }
+.setlist li { display: grid; grid-template-columns: auto 1.4em 2.6em minmax(0, 1fr) auto; align-items: center; gap: 6px; padding: 3px 4px 3px 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); }
+.setlist .grip { cursor: grab; touch-action: none; color: var(--muted); font-size: 18px; line-height: 1; padding: 6px 4px 6px 6px; user-select: none; -webkit-user-select: none; }
+.setlist .sk { font-family: var(--f-chord); font-weight: 600; font-size: 16px; color: var(--accent); white-space: nowrap; }
+.setlist .sk .acc { font-size: .8em; }
+.setlist li.lifting { border-color: var(--accent); box-shadow: var(--shadow); position: relative; z-index: 2; }
 .setlist .n { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 12px; }
 .setlist .st { background: none; border: 0; text-align: left; cursor: pointer; padding: 5px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-.setlist .st small { font-family: var(--f-chord); font-weight: 600; color: var(--muted); margin-left: 6px; font-size: 14px; }
 .setlist .btn.icon { width: 28px; height: 28px; font-size: 13px; }
 .setlist .btn.icon:disabled { opacity: .3; cursor: default; }
 select#setAdd { width: 100%; }
@@ -1585,7 +1588,7 @@ Time: 4/4
       <button class="btn" data-act="back">‹ All sets</button>
       <input id="setName" value="${esc(set.name)}" aria-label="Set name" placeholder="Set name">
       <button class="btn primary" data-act="play" ${list.length ? "" : "disabled"}>▶ Play in stage view</button>
-      ${list.length ? `<ol class="setlist">${list.map((s, i) => { const k = songKey(parseSong(s.text)); return `<li><span class="n">${i + 1}</span><button class="st" data-open="${s.id}" title="Open in editor">${esc(titleOf(s))}<small>${k ? esc(keyName(k)) : ""}</small></button><button class="btn icon" data-act="up" data-i="${i}" aria-label="Move up" ${i ? "" : "disabled"}>↑</button><button class="btn icon" data-act="down" data-i="${i}" aria-label="Move down" ${i < list.length - 1 ? "" : "disabled"}>↓</button><button class="btn icon" data-act="remove" data-i="${i}" aria-label="Remove from set">×</button></li>`; }).join("")}</ol>`
+      ${list.length ? `<ol class="setlist" id="setlist">${list.map((s, i) => { const k = songKey(parseSong(s.text)); return `<li data-id="${s.id}"><span class="grip" title="Drag to reorder" aria-label="Drag to reorder">⠿</span><span class="n">${i + 1}</span><span class="sk">${k ? nameHTML(keyName(k).replace(/m$/, "")) + (k.minor ? "m" : "") : "–"}</span><button class="st" data-open="${s.id}" title="Open in editor">${esc(titleOf(s))}</button><button class="btn icon" data-act="remove" data-i="${i}" aria-label="Remove from set">×</button></li>`; }).join("")}</ol>`
         : `<p class="setsempty">Add songs to this set below.</p>`}
       <select class="btn" id="setAdd" aria-label="Add a song to this set"><option value="">+ Add a song…</option>${options}</select>
       <div class="dfoot">
@@ -1620,6 +1623,36 @@ Time: 4/4
       state.sets = state.sets.filter(x => x.id !== set.id); openSetId = null; setChanged(); toast(`Deleted set “${set.name || "Untitled set"}”`);
     }
   });
+  // drag the ⠿ handle to reorder songs in a set
+  let lift = null;
+  $("paneSets").addEventListener("pointerdown", e => {
+    const g = e.target.closest(".grip"); if (!g || e.button > 0) return;
+    e.preventDefault();
+    const li = g.closest("li");
+    lift = { li, id: e.pointerId, y: e.clientY, start: li.getBoundingClientRect().top };
+    li.classList.add("lifting"); document.body.classList.add("dragging");
+  });
+  window.addEventListener("pointermove", e => {
+    if (!lift || e.pointerId !== lift.id) return;
+    e.preventDefault();
+    const { li } = lift, ol = li.parentElement;
+    const prev = li.previousElementSibling, next = li.nextElementSibling;
+    if (prev) { const r = prev.getBoundingClientRect(); if (e.clientY < r.top + r.height / 2) ol.insertBefore(li, prev); }
+    if (next) { const r = next.getBoundingClientRect(); if (e.clientY > r.top + r.height / 2) ol.insertBefore(next, li); }
+    // keep the row under the finger between swaps
+    li.style.transform = "";
+    const dy = e.clientY - lift.y - (li.getBoundingClientRect().top - lift.start);
+    li.style.transform = `translateY(${dy}px)`;
+  }, { passive: false });
+  const dropLift = () => {
+    if (!lift) return;
+    const { li } = lift, set = setById(openSetId);
+    li.style.transform = ""; li.classList.remove("lifting"); document.body.classList.remove("dragging");
+    if (set) set.songs = [...li.parentElement.children].map(x => x.dataset.id);
+    lift = null; setChanged();
+  };
+  window.addEventListener("pointerup", e => { if (lift && e.pointerId === lift.id) dropLift(); });
+  window.addEventListener("pointercancel", () => dropLift());
   $("paneSets").addEventListener("change", e => {
     if (e.target.id !== "setAdd" || !e.target.value) return;
     const set = setById(openSetId); if (!set) return;
