@@ -957,7 +957,7 @@ body.text-off .desk { display: none; }
   }
 
   // ---------- charts copied from a web page (HTML on the clipboard) ----------
-  const BUILD = "2026-11-29.2"; // shown in the ⋯ menu so it's clear which version is running
+  const BUILD = "2026-11-29.3"; // shown in the ⋯ menu so it's clear which version is running
   let lastPaste = null; // kept so it can be saved for troubleshooting
   function htmlToChart(html) {
     let doc;
@@ -1063,6 +1063,7 @@ body.text-off .desk { display: none; }
 
   // Text where every space became a dot ("With.every.single.breath"), as some PDF viewers copy it.
   // Chords are placed by measuring widths, because the dots are narrower than letters.
+  let spreadUsed = false;
   function undotChart(text) {
     const lines = text.replace(/\r\n?/g, "\n").split("\n"), full = lines.filter(l => l.trim());
     const dotted = full.filter(l => /[^.\s]\.+[^.\s]/.test(l) && !/ \S/.test(l.trim())).length;
@@ -1076,6 +1077,18 @@ body.text-off .desk { display: none; }
       const chords = chordTokens(plain);
       const nextPlain = next != null ? sp(next).trim() : "";
       if (chords && nextPlain && !chordTokens(nextPlain) && !SECTION_RE.test(nextPlain) && !nextPlain.includes("|")) {
+        const toks = [...l.matchAll(/[^.\s]+/g)].filter(m => parseChord(m[0]) || NC_RE.test(m[0]));
+        // spacing lost ("G. C2" over a long line): spread the chords across the words
+        if (toks.length >= 2 && !/\.{2,}|\s{2,}/.test(l.trim()) && W(next) > W(l) * 2) {
+          spreadUsed = true;
+          const words = [...next.matchAll(/[^.\s]+/g)].map(m => m.index);
+          const startsAtZero = toks[0].index === 0;
+          const placed = toks.map((m, k) => ({ at: k === 0 && startsAtZero ? 0 : words[Math.min(words.length - 1, Math.round(k * words.length / toks.length))], t: m[0] }));
+          let s3 = next;
+          for (const { at, t } of placed.slice().reverse()) s3 = s3.slice(0, at) + "\u0001" + t + "\u0002" + s3.slice(at);
+          out.push(tidyLyric(sp(s3).replace(/\u0001/g, "[").replace(/\u0002/g, "]")));
+          i++; continue;
+        }
         const ins = [...l.matchAll(/[^.\s]+/g)].filter(m => parseChord(m[0]) || NC_RE.test(m[0])).map(m => {
           const x = W(l.slice(0, m.index));
           let best = next.length, bd = Infinity;
@@ -1094,6 +1107,32 @@ body.text-off .desk { display: none; }
       out.push(plain.trim());
     }
     return out.join("\n");
+  }
+
+  // Footers, page numbers and arrangement lines found anywhere in pasted or imported text
+  function cleanChartText(text) {
+    const lines = text.replace(/\r\n?/g, "\n").split("\n"), meta = [];
+    const title = (lines.find(l => l.trim()) || "").replace(/\s*\[.*$/, "").trim();
+    const out = [];
+    let copyright = null;
+    for (let i = 0; i < lines.length; i++) {
+      const t = lines[i].trim(); let m;
+      if (/^\d{1,3}$/.test(t)) continue; // page number
+      if ((m = t.match(/^CCLI Song\s*#?\s*(\d+)/i))) {
+        meta.push("CCLI: " + m[1]);
+        const lic = t.match(/Licen[cs]e\s*#?\s*(\d+)/i); if (lic) meta.push("License: " + lic[1]);
+        continue;
+      }
+      if ((m = t.match(/^CCLI Licen[cs]e\s*#?\s*(\d+)/i))) { meta.push("License: " + m[1]); continue; }
+      if (/^(©|\(c\)\s)/i.test(t) && !/^\s*(Title|Artist|Key):/i.test(t)) { copyright = (copyright ? copyright + " | " : "") + t.replace(/^(©|\(c\))\s*/i, "").replace(/©\s*/g, "").trim(); continue; }
+      if (/^(For use solely|All rights reserved|www\.ccli\.com)/i.test(t)) continue;
+      if (title && i > 2 && t.startsWith(title + " - ")) continue; // running footer "Title - V1, PC…"
+      // arrangement order like "V1, PC, C1, V2, B, C1×2"
+      if (/^[A-Z][A-Za-z]{0,6}\d*(?:\s*[×x]\s*\d+)?(?:\s*,\s*[A-Z][A-Za-z]{0,6}\d*(?:\s*[×x]\s*\d+)?){3,}$/.test(t)) { out.push("> " + t); continue; }
+      out.push(lines[i]);
+    }
+    if (copyright) meta.push("Copyright: " + copyright);
+    return (meta.length ? meta.join("\n") + "\n" : "") + out.join("\n");
   }
 
   // ---------- fill in the song header after a paste ----------
@@ -1123,7 +1162,7 @@ body.text-off .desk { display: none; }
       if (m) { if (m[2].trim()) vals[metaKey(m[1])] = m[2].trim(); continue; }
       if (!firstSeen) { firstSeen = true; const tt = titleFromLine(t); if (tt) { vals.title = tt.title.trim(); if (tt.artist) vals.artist = tt.artist.trim(); if (tt.key) vals.key = tt.key; if (tt.tempo) vals.tempo = tt.tempo; if (tt.time) vals.time = tt.time; continue; } }
       const by = t.match(/^\[(.+?)\]\s+by\s+(.+)$/i);
-      if (by && vals.title && !vals.artist) { vals.artist = by[1].trim() + " | " + by[2].trim(); continue; }
+      if (by && vals.title && !vals.artist) { vals.artist = /arrangement|version/i.test(by[1]) ? by[2].trim() : by[1].trim() + " | " + by[2].trim(); continue; }
       break;
     }
     return { vals, body: lines.slice(i).join("\n") };
@@ -1659,7 +1698,10 @@ Time: 4/4
       }
     }
     else if (raw && /\bKey\s*-\s*[A-G]/.test(raw)) raw = songSelectHeader(raw);
+    spreadUsed = false;
     if (raw && !/\[[^\]]*\]\S/.test(raw)) { const und = undotChart(raw); if (und) raw = und; }
+    if (raw) raw = cleanChartText(raw);
+    if (spreadUsed) setTimeout(() => toast("This copy didn't include chord positions, so chords were spread across each line. Import the PDF itself for exact placement."), 400);
     if (!raw) return;
     if (/\n/.test(raw.trim())) setTimeout(afterChartPaste, 0);
     const r = convertChordsOverLyrics(raw);
@@ -2279,7 +2321,7 @@ Time: 4/4
 
   // Chart text → Barline song text: bracket chords, tidy spacing, fill in the header
   function buildSongText(raw, fileName) {
-    let t = convertChordsOverLyrics(raw).text;
+    let t = convertChordsOverLyrics(cleanChartText(raw)).text;
     const { vals, body } = takePastedHeader(t);
     if (!vals.title && fileName) vals.title = niceName(fileName).replace(/\s+-\s+[A-G][#b]?m?$/, "");
     t = fillHeader(body.replace(/^\n+/, ""), false, vals).text;
@@ -2563,7 +2605,7 @@ Time: 4/4
       const k = t.match(/Key\s*[-:]\s*([A-G][#b♯♭]?m?)/i), tp = t.match(/Tempo\s*[-:]\s*(\d+)/i), tm = t.match(/Time\s*[-:]\s*(\d+\s*\/\s*\d+)/i);
       if (k || tp || tm) { if (k) meta.key = k[1]; if (tp) meta.tempo = tp[1]; if (tm) meta.time = tm[1].replace(/\s/g, ""); continue; }
       const by = t.match(/^\[(.+?)\]\s+by\s+(.+)$/i);
-      if (by && !meta.artist) { meta.artist = by[1].trim() + " | " + by[2].trim(); continue; }
+      if (by && !meta.artist) { meta.artist = /arrangement|version/i.test(by[1]) ? by[2].trim() : by[1].trim() + " | " + by[2].trim(); continue; }
       if (!meta.artist && !/^\(/.test(t) && !/^(https?:\/\/|www\.)/i.test(t)) meta.artist = t;
     }
   }
