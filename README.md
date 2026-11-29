@@ -17,6 +17,7 @@ A quick chord chart editor that runs in the browser. Everything is in one file, 
 - **Find chords online:** type a song and artist to open the search on Ultimate Guitar or Google, copy the chart, then click **Paste as new song** to create it with the title and artist filled in.
 - **Stage pages:** when a song is too big for the screen, stage view breaks it into screen-sized pages instead of scrolling, keeping sections and chord/lyric pairs together. Swipe, use Prev/Next, or press →/←, Page Down/Up or Space; in a set, paging past the last page moves to the next song.
 - **Fit to screen** in stage view scales each song so all of it is visible, using two columns on wide screens when that gives bigger text. A+ and A− switch back to manual size.
+- **Light and dark mode:** the ◐ button in the toolbar switches between Auto (follows your device), Light and Dark, and remembers your choice.
 - **Print / PDF** via the browser's print dialog (choose "Save as PDF").
 - **Song library** saved in the browser, plus .txt download and import. Stage view for performing.
 
