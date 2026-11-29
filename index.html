@@ -952,7 +952,8 @@ select#setAdd { width: 100%; }
   }
 
   // ---------- storage ----------
-  const SAMPLES = [
+  // The example songs earlier versions started with; removed on load if never edited
+  const OLD_SAMPLES = [
 `Title: Harbor Lights
 Artist: Example song
 Key: G
@@ -1017,27 +1018,31 @@ Time: 4/4
   function load() {
     try {
       const s = JSON.parse(localStorage.getItem(STORE) || "null");
-      if (s && Array.isArray(s.songs) && s.songs.length) state = Object.assign(state, s);
+      if (s && Array.isArray(s.songs)) state = Object.assign(state, s);
     } catch (e) { storageOk = false; }
-    if (!state.songs.length) {
-      const now = Date.now();
-      state.songs = SAMPLES.map((text, i) => ({ id: uid(), text, updated: now - i, fmt: { ...DEFAULT_FMT } }));
-      state.current = state.songs[0].id;
-    }
-    if (!state.songs.find(s => s.id === state.current)) state.current = state.songs[0].id;
     if (!Array.isArray(state.sets)) state.sets = [];
+    // drop the old example songs if they were never edited, and any empty drafts
+    const samples = OLD_SAMPLES.map(t => t.trim());
+    const gone = new Set(state.songs.filter(x => x.draft || samples.includes((x.text || "").trim())).map(x => x.id));
+    state.songs = state.songs.filter(x => !gone.has(x.id));
+    state.sets.forEach(st => st.songs = st.songs.filter(id => !gone.has(id)));
+    // always open on a blank song; it joins the library once something is written in it
+    const blank = { id: uid(), text: "", updated: Date.now(), draft: true, fmt: { ...DEFAULT_FMT, ...(state.defaultFmt || {}) } };
+    state.songs.push(blank);
+    state.current = blank.id;
     if (!state.sheetStyleV1) { // switch everyone to the lead sheet look once
       state.songs.forEach(s => s.fmt = { ...DEFAULT_FMT, ...(s.fmt || {}), ...SHEET_PRESET });
       state.defaultFmt = { ...DEFAULT_FMT, ...(state.defaultFmt || {}), ...SHEET_PRESET };
       state.sheetStyleV1 = true;
     }
   }
+  const serialize = () => JSON.stringify({ ...state, songs: state.songs.filter(x => !x.draft) });
   let saveT;
   function save() {
     clearTimeout(saveT);
     statusEl.textContent = "Saving…";
     saveT = setTimeout(() => {
-      try { localStorage.setItem(STORE, JSON.stringify(state)); statusEl.textContent = "Saved"; }
+      try { localStorage.setItem(STORE, serialize()); statusEl.textContent = "Saved"; }
       catch (e) { storageOk = false; statusEl.textContent = "Not saved"; statusEl.title = "This browser blocked storage. Download a .txt to keep your work."; }
     }, 350);
   }
@@ -1150,6 +1155,7 @@ Time: 4/4
   function onEdit() {
     const s = cur(); if (!s) return;
     s.text = ta.value; s.updated = Date.now();
+    if (s.draft && s.text.trim() && s.text !== NEW_SONG) delete s.draft;
     schedule(); save();
   }
   function transpose(n) { setText(transposeText(ta.value, n)); toast(n > 0 ? "Up a semitone" : "Down a semitone"); }
@@ -1164,6 +1170,8 @@ Time: 4/4
   }
 
   function openSong(id) {
+    const prev = cur();
+    if (prev && prev.draft && prev.id !== id) state.songs = state.songs.filter(x => x !== prev);
     state.current = id;
     ta.value = cur().text;
     render(); renderFmt(); save();
@@ -1172,7 +1180,7 @@ Time: 4/4
   // ---------- library ----------
   function renderList() {
     const f = $("filter").value.trim().toLowerCase();
-    const list = state.songs.slice().sort((a, b) => b.updated - a.updated).filter(s => !f || s.text.toLowerCase().includes(f));
+    const list = state.songs.filter(s => !s.draft).sort((a, b) => b.updated - a.updated).filter(s => !f || s.text.toLowerCase().includes(f));
     $("songList").innerHTML = list.map(s => {
       const song = parseSong(s.text), k = songKey(song);
       return `<li><button data-id="${s.id}" aria-current="${s.id === state.current}"><span class="t">${esc(song.meta.title || "Untitled")}</span><span class="k">${k ? esc(keyName(k)) : ""}</span><span class="a">${esc(song.meta.artist || "—")}</span></button></li>`;
@@ -1503,11 +1511,12 @@ Time: 4/4
     openSong(b.dataset.id); closePanels(); setTab("write");
   });
   $("newSong").addEventListener("click", () => {
-    const s = addSong(NEW_SONG); openSong(s.id); closePanels(); setTab("write");
+    const s = addSong(NEW_SONG); s.draft = true; openSong(s.id); closePanels(); setTab("write");
     ta.focus(); ta.setSelectionRange(7, 7);
   });
   $("dupSong").addEventListener("click", () => {
     const c = cur();
+    if (c.draft) { toast("Write or paste a song first"); return; }
     const text = c.text.replace(/^(\s*title:\s*)(.*)$/im, (m, a, b) => a + (b || "Untitled") + " (copy)");
     const s = addSong(text, fmtOf(c)); openSong(s.id); renderList(); toast("Duplicated");
   });
@@ -1519,7 +1528,7 @@ Time: 4/4
     const goneId = state.current;
     state.songs = state.songs.filter(s => s.id !== goneId);
     state.sets.forEach(st => st.songs = st.songs.filter(id => id !== goneId));
-    if (!state.songs.length) addSong(NEW_SONG);
+    if (!state.songs.length) addSong("").draft = true;
     openSong(state.songs.slice().sort((a, b) => b.updated - a.updated)[0].id);
     renderList(); toast(`Deleted “${title}”`);
   });
@@ -1665,7 +1674,7 @@ Time: 4/4
   async function pasteAsNewSong() {
     const title = $("findSong").value.trim(), artist = $("findArtist").value.trim();
     const text = NEW_SONG.replace(/^Title: .*$/m, "Title: " + title).replace(/^Artist: .*$/m, "Artist: " + artist);
-    const s = addSong(text); openSong(s.id); closePanels(); setTab("write");
+    const s = addSong(text); s.draft = true; openSong(s.id); closePanels(); setTab("write");
     let clip = "";
     try { clip = await navigator.clipboard.readText(); } catch (e) {}
     ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
@@ -1697,7 +1706,7 @@ Time: 4/4
       return;
     }
     const list = setSongs(set);
-    const options = state.songs.slice().sort((a, b) => titleOf(a).localeCompare(titleOf(b))).map(s => `<option value="${s.id}">${esc(titleOf(s))}</option>`).join("");
+    const options = state.songs.filter(s => !s.draft).sort((a, b) => titleOf(a).localeCompare(titleOf(b))).map(s => `<option value="${s.id}">${esc(titleOf(s))}</option>`).join("");
     pane.innerHTML = `
       <button class="btn" data-act="back">‹ All sets</button>
       <input id="setName" value="${esc(set.name)}" aria-label="Set name" placeholder="Set name">
@@ -1731,6 +1740,7 @@ Time: 4/4
     if (act === "up" && i > 0) { [ids[i - 1], ids[i]] = [ids[i], ids[i - 1]]; set.songs = ids; setChanged(); }
     if (act === "down" && i < ids.length - 1) { [ids[i + 1], ids[i]] = [ids[i], ids[i + 1]]; set.songs = ids; setChanged(); }
     if (act === "remove") { ids.splice(i, 1); set.songs = ids; setChanged(); }
+    if (act === "addcur" && cur().draft) { toast("Write or paste a song first"); return; }
     if (act === "addcur") { set.songs = ids.concat(state.current); setChanged(); toast(`Added “${titleOf(cur())}”`); }
     if (act === "delset") {
       if (!b.classList.contains("armed")) { b.classList.add("armed"); b.textContent = "Click again to delete"; clearTimeout(setArmT); setArmT = setTimeout(() => { b.classList.remove("armed"); b.textContent = "Delete set"; }, 3000); return; }
@@ -1790,7 +1800,7 @@ Time: 4/4
     const order = ["auto", "light", "dark"];
     state.theme = order[(order.indexOf(state.theme || "auto") + 1) % 3];
     applyTheme(); save();
-    try { localStorage.setItem(STORE, JSON.stringify(state)); } catch (e) {}
+    try { localStorage.setItem(STORE, serialize()); } catch (e) {}
     toast(state.theme === "auto" ? "Theme follows your device" : (state.theme === "light" ? "Light mode" : "Dark mode"));
   });
 

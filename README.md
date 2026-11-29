@@ -21,6 +21,8 @@ A quick chord chart editor that runs in the browser. Everything is in one file, 
 - **Print / PDF** via the browser's print dialog (choose "Save as PDF").
 - **Song library** saved in the browser, plus .txt download and import. Stage view for performing.
 
+Barline opens on a blank song each time. Start typing or paste a chart, and the song joins your library; open earlier songs from **☰ Songs**.
+
 ## Use it
 
 Open `index.html` in a browser, or turn on GitHub Pages (Settings → Pages → Deploy from branch → `main` / root).
