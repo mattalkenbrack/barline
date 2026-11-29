@@ -444,6 +444,8 @@ body.text-off .desk { display: none; }
     <div class="menu" id="moreMenu" hidden>
       <button id="openFmt">Format…</button>
       <button id="printBtn" title="Print, or choose Save as PDF in the print dialog">Print / PDF</button>
+      <button id="docxBtn" title="An editable Word document (also opens in Pages and Google Docs)">Download Word (.docx)</button>
+      <button id="choBtn" title="ChordPro, for chord chart apps like OnSong and Planning Center">Download ChordPro (.cho)</button>
       <hr>
       <button id="numsBtn" role="menuitemcheckbox" aria-checked="false" title="Show chords as numbers relative to the key">Nashville numbers</button>
       <button id="themeBtn" title="Switch between light, dark and your device's setting">Theme: Auto</button>
@@ -966,7 +968,7 @@ body.text-off .desk { display: none; }
   }
 
   // ---------- charts copied from a web page (HTML on the clipboard) ----------
-  const BUILD = "2026-11-29.5"; // shown in the ⋯ menu so it's clear which version is running
+  const BUILD = "2026-11-29.6"; // shown in the ⋯ menu so it's clear which version is running
   let lastPaste = null; // kept so it can be saved for troubleshooting
   function htmlToChart(html) {
     let doc;
@@ -2983,6 +2985,123 @@ Time: 4/4
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     toast("Saved barline-paste.json");
   });
+  // ---------- editable downloads: Word and ChordPro ----------
+  const xmlEsc = t => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const fileBase = () => slug(parseSong(ta.value).meta.title || "untitled");
+  function downloadBlob(blob, name) {
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+  }
+  // chord name as plain text, as numbers when Nashville numbers are on
+  function chordText(tok, key) {
+    const c = parseChord(tok);
+    if (!c || !state.nash || !key) return tok;
+    const num = semi => DEG[(semi - key.idx + 12) % 12];
+    return num(c.root) + c.q + (c.bass != null ? "/" + num(c.bass) : "");
+  }
+  // a lyric row as a chord line over a lyric line (for fixed-width fonts)
+  function chordsOverLyrics(segs, key) {
+    let chords = "", lyric = "";
+    for (const sg of segs) {
+      if (sg.chord) {
+        const name = chordText(sg.chord.t, key);
+        let at = lyric.length;
+        if (chords.length && at < chords.length + 1) { lyric = lyric.padEnd(chords.length + 1, " "); at = lyric.length; }
+        chords = chords.padEnd(at, " ") + name;
+      }
+      lyric += sg.text;
+    }
+    return { chords: chords.replace(/\s+$/, ""), lyric: lyric.replace(/\s+$/, "") };
+  }
+  async function downloadDocx() {
+    const song = parseSong(ta.value), key = songKey(song), M = song.meta, f = fmtOf(cur());
+    const real = v => v && !/ here$/i.test(v) ? v : "";
+    const P = [];
+    // size the fixed-width chord/lyric text so the longest line fits the column (wrapping would break alignment)
+    let longest = 1;
+    for (const b of song.blocks) for (const r of b.rows) {
+      if (r.type === "lyric" && !r.plain) { const x = chordsOverLyrics(r.segs, key); longest = Math.max(longest, x.chords.length, x.lyric.length); }
+      else if (r.type === "lyric") longest = Math.max(longest, r.segs.map(x => x.text).join("").trim().length);
+      else if (r.type === "bars") longest = Math.max(longest, r.bars.reduce((n, bar) => n + 3 + bar.map(t => t.t).join(" ").length, 4));
+    }
+    const pageW = f.paper === "a4" ? 595 : 612, usable = pageW - 79.2; // points, 0.55in margins
+    const fitPt = c => Math.floor(((usable - (c - 1) * 28) / c) / (0.6 * longest) * 2) / 2;
+    let colsN = f.columns === "2" ? 2 : 1;
+    if (colsN === 2 && fitPt(2) < 8) colsN = 1;
+    const monoHalf = Math.round(Math.max(7, Math.min(10.5, fitPt(colsN))) * 2);
+    const run = (t, o = {}) => `<w:r><w:rPr><w:rFonts w:ascii="${o.font || "Courier New"}" w:hAnsi="${o.font || "Courier New"}" w:cs="${o.font || "Courier New"}"/>${o.b ? "<w:b/>" : ""}${o.i ? "<w:i/>" : ""}${o.color ? `<w:color w:val="${o.color}"/>` : ""}<w:sz w:val="${o.sz || monoHalf}"/></w:rPr><w:t xml:space="preserve">${xmlEsc(t)}</w:t></w:r>`;
+    const para = (runs, o = {}) => P.push(`<w:p><w:pPr><w:spacing w:before="${o.before || 0}" w:after="${o.after || 0}" w:line="240" w:lineRule="auto"/>${o.keep ? "<w:keepNext/>" : ""}${o.center ? '<w:jc w:val="center"/>' : ""}</w:pPr>${runs}</w:p>`);
+    const sans = "Arial";
+    para(run(real(M.title) || "Untitled", { font: sans, b: true, sz: 36 }), { after: 40 });
+    if (real(M.artist)) para(run(M.artist, { font: sans, sz: 18 }), { after: 20 });
+    const ml = [];
+    if (key) ml.push("Key - " + (state.nash ? "1" : keyName(key)));
+    if (real(M.tempo)) ml.push("Tempo - " + M.tempo);
+    if (real(M.time)) ml.push("Time - " + M.time);
+    if (real(M.capo)) ml.push("Capo - " + M.capo);
+    if (ml.length) para(run(ml.join(" | "), { font: sans, b: true, sz: 20 }), { after: 240 });
+    const chordColor = f.chordColor === "blue" ? "1D5D8C" : f.chordColor === "red" ? "B8322A" : null;
+    for (const b of song.blocks) {
+      if (b.name) para(run(b.name.toUpperCase() + (b.count ? "  x" + b.count : ""), { font: sans, b: true, sz: 22 }) + (b.note ? run("  " + b.note, { font: sans, i: true, sz: 20 }) : ""), { before: 200, after: 80, keep: true });
+      for (const r of b.rows) {
+        if (r.type === "gap") { para("", {}); continue; }
+        if (r.type === "note") { para(run(r.text, { font: sans, i: true, sz: 20 }), { after: 40 }); continue; }
+        if (r.type === "bars") {
+          const parts = [];
+          if (r.rs) parts.push("||: ");
+          r.bars.forEach((bar, i) => { parts.push((i ? " | " : "| ") + bar.map(t => chordText(t.t, key)).join(" ")); });
+          parts.push(r.re ? " :||" : r.dbl ? " ||" : " |");
+          para(run(parts.join(""), { b: true, color: chordColor }) + (r.count ? run("   x" + r.count, { b: true }) : ""), { after: 60 });
+          continue;
+        }
+        if (r.plain) { para(run(r.segs.map(x => x.text).join("").trim()), { after: 40 }); continue; }
+        const { chords, lyric } = chordsOverLyrics(r.segs, key);
+        para(run(chords, { b: true, color: chordColor }), { keep: true });
+        para(run(lyric), { after: 60 });
+      }
+    }
+    const foot = [];
+    if (real(M.ccli)) foot.push(run("CCLI Song # " + M.ccli, { font: sans, b: true, sz: 16 }));
+    if (real(M.copyright)) foot.push(run((/^©/.test(M.copyright) ? "" : "© ") + M.copyright, { font: sans, sz: 16 }));
+    if (real(M.license)) foot.push(run("CCLI License # " + M.license, { font: sans, sz: 16 }));
+    foot.forEach((x, i) => para(x, { center: true, before: i ? 0 : 360 }));
+    const cols = colsN === 2 ? '<w:cols w:num="2" w:space="560"/>' : '<w:cols w:space="560"/>';
+    const page = f.paper === "a4" ? '<w:pgSz w:w="11906" w:h="16838"/>' : '<w:pgSz w:w="12240" w:h="15840"/>';
+    const doc = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${P.join("")}<w:sectPr>${page}<w:pgMar w:top="792" w:right="792" w:bottom="792" w:left="792" w:header="432" w:footer="432" w:gutter="0"/>${cols}</w:sectPr></w:body></w:document>`;
+    if (!window.JSZip) await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js");
+    const zip = new window.JSZip();
+    zip.file("[Content_Types].xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>');
+    zip.file("_rels/.rels", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
+    zip.file("word/document.xml", doc);
+    const blob = await zip.generateAsync({ type: "blob", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" });
+    downloadBlob(blob, fileBase() + ".docx");
+    toast("Downloaded " + fileBase() + ".docx");
+  }
+  function chordProText() {
+    const lines = ta.value.split("\n"), out = [], map = { title: "title", artist: "artist", key: "key", tempo: "tempo", time: "time", capo: "capo", ccli: "ccli", copyright: "copyright" };
+    let open = null;
+    const close = () => { if (open) { out.push(`{end_of_${open}}`); open = null; } };
+    for (const raw of lines) {
+      const t = raw.trim(), type = classify(raw);
+      if (type === "meta") { const m = t.match(META_RE), k = metaKey(m[1]); if (map[k] && m[2].trim() && !/ here$/i.test(m[2])) out.push(`{${map[k]}: ${m[2].trim()}}`); continue; }
+      if (type === "section") {
+        close();
+        const name = t.replace(/^\[|\].*$/g, "").trim(), kind = /^(pre|post)/i.test(name) ? null : /chorus/i.test(name) ? "chorus" : /verse/i.test(name) ? "verse" : /bridge/i.test(name) ? "bridge" : null;
+        if (out.length && out[out.length - 1] !== "") out.push("");
+        if (kind) { out.push(`{start_of_${kind}: ${name}}`); open = kind; } else out.push(`{comment: ${name}}`);
+        const rest = t.replace(/^\[[^\]]*\]\s*/, ""); if (rest) out.push(`{comment: ${rest}}`);
+        continue;
+      }
+      if (type === "note") { out.push(`{comment: ${t.slice(1).trim()}}`); continue; }
+      if (type === "blank") { if (!open) out.push(""); continue; }
+      out.push(raw);
+    }
+    close();
+    return out.join("\n").replace(/\n{3,}/g, "\n\n").trim() + "\n";
+  }
+  $("docxBtn").addEventListener("click", () => downloadDocx().catch(e => toast("Couldn't make the Word file: " + (e.message || e))));
+  $("choBtn").addEventListener("click", () => { downloadBlob(new Blob([chordProText()], { type: "text/plain" }), fileBase() + ".cho"); toast("Downloaded " + fileBase() + ".cho"); });
+
   // ---------- theme ----------
   const THEMES = { auto: "Theme: Auto", light: "Theme: Light", dark: "Theme: Dark" };
   function applyTheme() {

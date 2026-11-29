@@ -24,6 +24,7 @@ A quick chord chart editor that runs in the browser. Everything is in one file, 
 - **Stage pages:** when a song is too big for the screen, stage view breaks it into screen-sized pages instead of scrolling, keeping sections and chord/lyric pairs together. Swipe, use Prev/Next, or press →/←, Page Down/Up or Space; in a set, paging past the last page moves to the next song.
 - **Fit to screen** in stage view scales each song so all of it is visible, using two columns on wide screens when that gives bigger text. A+ and A− switch back to manual size.
 - **Light and dark mode:** **⋯ → Theme** switches between Auto (follows your device), Light and Dark, and remembers your choice.
+- **Editable downloads** (⋯ menu): **Word (.docx)** with chords on their own line above the lyrics in a fixed-width font so they stay aligned while you edit (opens in Word, Pages and Google Docs), and **ChordPro (.cho)** for chord chart apps such as OnSong and Planning Center.
 - **Print / PDF** via the browser's print dialog (choose "Save as PDF").
 - **Song library** saved in the browser, plus .txt download and import. Stage view for performing.
 
