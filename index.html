@@ -277,11 +277,21 @@ body.dragging, body.dragging * { cursor: grabbing !important; user-select: none;
 .find { border: 1px solid var(--line); border-radius: 8px; background: var(--paper); }
 .find summary { cursor: pointer; padding: 8px 11px; font-weight: 600; }
 .findbody { display: flex; flex-direction: column; gap: 8px; padding: 0 11px 11px; }
-.findbody input { height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); width: 100%; }
+.sources { list-style: none; margin: 0; padding: 4px; display: flex; flex-direction: column; gap: 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.sources li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 6px 6px 6px 8px; border-radius: 6px; }
+.sources li:hover { background: var(--paper); }
+.sources .sn { font-weight: 600; font-size: 13px; }
+.sources .sd { display: block; font-size: 11.5px; color: var(--muted); font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sources .btn { height: 28px; padding: 0 10px; font-size: 12.5px; }
+.steps { margin: 0; padding-left: 20px; font-size: 12.5px; color: var(--muted); display: flex; flex-direction: column; gap: 4px; line-height: 1.4; }
+.steps b { color: var(--ink); font-weight: 600; }
+.findbody input { box-sizing: border-box; height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); width: 100%; }
 a.btn { text-decoration: none; color: var(--ink); }
 
 /* ---------- library panes and sets ---------- */
-.pane { display: flex; flex-direction: column; gap: 12px; flex: 1; min-height: 0; }
+.pane { display: flex; flex-direction: column; gap: 12px; flex: 1; min-height: 0; overflow-y: auto; }
+.pane > * { flex-shrink: 0; }
+.pane > .songs, .pane > .setlist { flex-shrink: 1; }
 #setName { height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--paper); width: 100%; font-weight: 600; }
 .setlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; overflow: auto; flex: 1; min-height: 60px; }
 .setlist li { display: grid; grid-template-columns: auto 1.4em 2.6em minmax(0, 1fr) auto; align-items: center; gap: 6px; padding: 3px 4px 3px 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); }
@@ -476,11 +486,12 @@ select#setAdd { width: 100%; }
     <div class="findbody">
       <input id="findSong" type="text" placeholder="Song" aria-label="Song title">
       <input id="findArtist" type="text" placeholder="Artist" aria-label="Artist">
-      <div class="dfoot">
-        <a class="btn" id="findUG" href="https://www.ultimate-guitar.com/" target="_blank" rel="noopener">Ultimate Guitar ↗</a>
-        <a class="btn" id="findGoogle" href="https://www.google.com/" target="_blank" rel="noopener">Google ↗</a>
-      </div>
-      <p class="dnote">Copy the chart from the page that opens, come back, and click below. Chords above the lyrics are bracketed for you.</p>
+      <ul class="sources" id="sources" hidden aria-label="Where to find this chart"></ul>
+      <ol class="steps">
+        <li>Type the song and artist, then <b>Open</b> a source.</li>
+        <li>On that page, select the chart (lyrics and chords) and copy it with <b>Ctrl+C</b> or <b>⌘C</b>.</li>
+        <li>Come back here and click <b>Paste as new song</b>, or click in the editor box and press <b>Ctrl+V</b> or <b>⌘V</b>. Chords are lined up for you.</li>
+      </ol>
       <button class="btn primary" id="pasteNew">Paste as new song</button>
     </div>
   </details>
@@ -1693,13 +1704,23 @@ Time: 4/4
   window.addEventListener("pointercancel", endDrag);
 
   // ---------- find chords online ----------
+  // Places to look for a chart; each opens that site's results for the song in a new tab
+  const SOURCES = [
+    { name: "Ultimate Guitar", note: "User-made charts", url: q => "https://www.ultimate-guitar.com/search.php?search_type=title&value=" + encodeURIComponent(q) },
+    { name: "SongSelect (CCLI)", note: "Official charts, needs an account", url: q => "https://www.google.com/search?q=" + encodeURIComponent(q + " site:songselect.ccli.com") },
+    { name: "Worship Together", note: "Free worship charts", url: q => "https://www.google.com/search?q=" + encodeURIComponent(q + " chord chart site:worshiptogether.com") },
+    { name: "E-Chords", note: "Many genres", url: q => "https://www.google.com/search?q=" + encodeURIComponent(q + " site:e-chords.com") },
+    { name: "Search the web", note: "Google results", url: q => "https://www.google.com/search?q=" + encodeURIComponent(q + " chords") },
+  ];
   function updateFindLinks() {
     const q = [$("findSong").value.trim(), $("findArtist").value.trim()].filter(Boolean).join(" ");
-    $("findUG").href = q ? "https://www.ultimate-guitar.com/search.php?search_type=title&value=" + encodeURIComponent(q) : "https://www.ultimate-guitar.com/";
-    $("findGoogle").href = "https://www.google.com/search?q=" + encodeURIComponent((q ? q + " " : "") + "chords");
+    const box = $("sources");
+    box.hidden = !q;
+    if (!q) { box.innerHTML = ""; return; }
+    box.innerHTML = SOURCES.map(src => `<li><span class="sn">${esc(src.name)}<span class="sd">${esc(src.note)}</span></span><a class="btn" href="${esc(src.url(q))}" target="_blank" rel="noopener" aria-label="Open ${esc(src.name)} results for ${esc(q)}">Open ↗</a></li>`).join("");
   }
   ["findSong", "findArtist"].forEach(id => $(id).addEventListener("input", updateFindLinks));
-  [$("findSong"), $("findArtist")].forEach(el => el.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); $("findUG").click(); } }));
+  [$("findSong"), $("findArtist")].forEach(el => el.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); const a = $("sources").querySelector("a"); if (a) a.click(); } }));
   // Reads the clipboard and pastes it at the end of the editor, with the usual paste cleanup
   async function pasteClipboard() {
     let clip = "";
