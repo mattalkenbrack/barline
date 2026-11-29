@@ -20,6 +20,7 @@
   --f-code: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --f-serif: "Source Serif 4", Georgia, "Times New Roman", serif;
   --f-hand: "Patrick Hand", "Comic Sans MS", "Marker Felt", cursive;
+  --f-arial: Arial, "Helvetica Neue", Helvetica, "Liberation Sans", sans-serif;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
@@ -142,6 +143,30 @@ details.syntax summary { cursor: pointer; color: var(--muted); padding: 4px 0; }
 .sec-rule .mark { color: var(--ink); }
 .sec-plain .mark { text-transform: none; letter-spacing: 0; font-size: .85em; font-style: italic; }
 .sec-x { font-family: var(--f-ui); font-weight: 600; font-size: .72em; color: var(--muted); }
+.sec-bold .mark { font-family: inherit; font-size: 1em; font-weight: 700; text-transform: none; letter-spacing: 0; color: var(--ink); }
+.sec-bold .sec-x { font-family: inherit; font-size: .9em; font-weight: 400; color: var(--ink); }
+
+/* Lead sheet style: Arial throughout, plain bold title, bold inline chords the same size as the lyrics */
+.style-sheet { font-family: var(--f-arial); }
+.style-sheet .ch-head { display: block; border-bottom: 0; padding-bottom: 0; margin-bottom: calc(1.4em * var(--sp)); }
+.style-sheet.align-center .ch-head { text-align: center; }
+.style-sheet .ch-title { font-family: var(--f-arial); font-weight: 700; font-size: 1.75em; line-height: 1.15; }
+.style-sheet .ch-artist { color: var(--ink); font-size: .9em; margin-top: .25em; }
+.style-sheet .ch-meta { display: block; color: var(--ink); font-size: .9em; margin-top: .2em; }
+.style-sheet .ch-meta b { font-weight: 400; }
+.style-sheet .chord { font-weight: 700; }
+.style-sheet .chord .q, .style-sheet .chord .b, .style-sheet .chord .acc { font-size: 1em; vertical-align: baseline; margin-left: 0; font-weight: inherit; opacity: 1; }
+.style-sheet .lseg .c { font-size: calc(1em * var(--cs)); padding-right: .35em; }
+.style-sheet .w { font-size: calc(1em * var(--ls)); line-height: 1.3; }
+.style-sheet .bar { border-left-width: 1px; min-height: calc(1.8em * var(--cs)); }
+.style-sheet .bar.last { border-right-width: 1px; }
+.style-sheet .bar.rs { border-left-width: 4px; }
+.style-sheet .bar.re, .style-sheet .bar.dbl { border-right-width: 4px; }
+.style-sheet .bar .chord { font-size: calc(1.1em * var(--cs)); }
+.style-sheet .sim, .style-sheet .slash { font-size: calc(1.1em * var(--cs)); }
+.style-sheet .nc { font-family: inherit; font-weight: 700; }
+.style-sheet .sec { margin-top: calc(1.2em * var(--sp)); }
+.style-sheet .sec-h { margin-bottom: calc(.3em * var(--sp)); }
 .sec-note { font-style: italic; color: var(--muted); font-size: .78em; }
 .note { font-style: italic; color: var(--muted); font-size: .9em; }
 .note { margin: .2em 0 calc(.4em * var(--sp)); }
@@ -639,13 +664,22 @@ select#setAdd { width: 100%; }
 
   function chartHTML(text, nash, fmt) {
     const song = parseSong(text), key = songKey(song), M = song.meta;
-    const meta = [];
-    if (key) meta.push(`Key <b>${nameHTML(keyName(key).replace(/m$/, ""))}${key.minor ? "m" : ""}</b>`);
-    if (M.tempo) meta.push(`♩ = <b>${esc(M.tempo)}</b>`);
-    if (M.time) meta.push(`<b>${esc(M.time)}</b>`);
-    if (M.capo) meta.push(`Capo <b>${esc(M.capo)}</b>`);
-    if (M.feel) meta.push(esc(M.feel));
-    let h = `<header class="ch-head"><div><h1 class="ch-title">${esc(M.title || "Untitled")}</h1>${M.artist ? `<div class="ch-artist">${esc(M.artist)}</div>` : ""}</div><div class="ch-meta">${meta.map(x => `<span>${x}</span>`).join("")}</div></header>`;
+    const meta = [], sheetStyle = fmt && fmt.style === "sheet";
+    const keyTxt = key ? `${nameHTML(keyName(key).replace(/m$/, ""))}${key.minor ? "m" : ""}` : "";
+    if (sheetStyle) {
+      if (key) meta.push(`Key - ${keyTxt}`);
+      if (M.tempo && !/ here$/i.test(M.tempo)) meta.push(`Tempo - ${esc(M.tempo)}`);
+      if (M.time) meta.push(`Time - ${esc(M.time)}`);
+      if (M.capo && !/ here$/i.test(M.capo)) meta.push(`Capo - ${esc(M.capo)}`);
+      if (M.feel && !/ here$/i.test(M.feel)) meta.push(esc(M.feel));
+    } else {
+      if (key) meta.push(`Key <b>${keyTxt}</b>`);
+      if (M.tempo) meta.push(`♩ = <b>${esc(M.tempo)}</b>`);
+      if (M.time) meta.push(`<b>${esc(M.time)}</b>`);
+      if (M.capo) meta.push(`Capo <b>${esc(M.capo)}</b>`);
+      if (M.feel) meta.push(esc(M.feel));
+    }
+    let h = `<header class="ch-head"><div><h1 class="ch-title">${esc(M.title || "Untitled")}</h1>${M.artist ? `<div class="ch-artist">${esc(M.artist)}</div>` : ""}</div><div class="ch-meta">${sheetStyle ? meta.join(" &nbsp;|&nbsp; ") : meta.map(x => `<span>${x}</span>`).join("")}</div></header>`;
     if (!song.blocks.length) return h + '<p class="empty">Type chords on the left, like <b>C | Am | F | G</b>, or lyrics with chords in brackets, like <b>[C]Here we [G]go</b>.</p>';
     const grid = +fmt.grid || 4;
     h += '<div class="body">';
@@ -675,17 +709,20 @@ select#setAdd { width: 100%; }
   }
 
   // ---------- format ----------
-  const DEFAULT_FMT = { size: 1, chordSize: 1, lyricSize: 1, chordFont: "barlow", lyricFont: "sans", chordColor: "ink", section: "box", columns: "1", spacing: "1", grid: "4", align: "left", meta: "show", paper: "letter" };
-  const FONT = { barlow: "var(--f-chord)", sans: "var(--f-ui)", serif: "var(--f-serif)", mono: "var(--f-code)", hand: "var(--f-hand)" };
+  const SHEET_PRESET = { style: "sheet", chordFont: "arial", lyricFont: "arial", section: "bold", chordColor: "ink" };
+  const BARLINE_PRESET = { style: "barline", chordFont: "barlow", lyricFont: "sans", section: "box" };
+  const DEFAULT_FMT = { style: "sheet", size: 1, chordSize: 1, lyricSize: 1, chordFont: "arial", lyricFont: "arial", chordColor: "ink", section: "bold", columns: "1", spacing: "1", grid: "4", align: "left", meta: "show", paper: "letter" };
+  const FONT = { arial: "var(--f-arial)", barlow: "var(--f-chord)", sans: "var(--f-ui)", serif: "var(--f-serif)", mono: "var(--f-code)", hand: "var(--f-hand)" };
   const COLOR = { ink: "var(--ink)", blue: "var(--accent)", red: "var(--red)" };
   const FMT_SPEC = [
+    { k: "style", label: "Style", opts: [["sheet", "Lead sheet"], ["barline", "Barline"]] },
     { k: "size", label: "Overall size", range: [0.7, 1.6, 0.05] },
     { k: "chordSize", label: "Chord size", range: [0.7, 1.7, 0.05] },
     { k: "lyricSize", label: "Lyric size", range: [0.7, 1.7, 0.05] },
-    { k: "chordFont", label: "Chord font", opts: [["barlow", "Condensed"], ["sans", "Sans"], ["serif", "Serif"], ["mono", "Mono"], ["hand", "Hand"]] },
-    { k: "lyricFont", label: "Lyric font", opts: [["sans", "Sans"], ["serif", "Serif"], ["mono", "Mono"], ["hand", "Hand"]] },
+    { k: "chordFont", label: "Chord font", opts: [["arial", "Arial"], ["barlow", "Condensed"], ["sans", "Sans"], ["serif", "Serif"], ["mono", "Mono"], ["hand", "Hand"]] },
+    { k: "lyricFont", label: "Lyric font", opts: [["arial", "Arial"], ["sans", "Sans"], ["serif", "Serif"], ["mono", "Mono"], ["hand", "Hand"]] },
     { k: "chordColor", label: "Chord color", opts: [["ink", "Black"], ["blue", "Blue"], ["red", "Red"]] },
-    { k: "section", label: "Section labels", opts: [["box", "Tag"], ["mark", "Highlight"], ["rule", "Rule"], ["plain", "Plain"]] },
+    { k: "section", label: "Section labels", opts: [["bold", "Bold"], ["box", "Tag"], ["mark", "Highlight"], ["rule", "Rule"], ["plain", "Plain"]] },
     { k: "columns", label: "Columns", opts: [["1", "One"], ["2", "Two"]] },
     { k: "spacing", label: "Spacing", opts: [["0.6", "Tight"], ["1", "Normal"], ["1.5", "Airy"]] },
     { k: "grid", label: "Bars per row", opts: [["4", "4"], ["8", "8"]] },
@@ -698,7 +735,7 @@ select#setAdd { width: 100%; }
     s.setProperty("--sz", f.size * scaleMul); s.setProperty("--cs", f.chordSize); s.setProperty("--ls", f.lyricSize);
     s.setProperty("--sp", f.spacing); s.setProperty("--cf", FONT[f.chordFont]); s.setProperty("--lf", FONT[f.lyricFont]);
     s.setProperty("--cc", COLOR[f.chordColor]);
-    el.className = `sheet sec-${f.section} cols-${f.columns} align-${f.align} meta-${f.meta}`;
+    el.className = `sheet style-${f.style} sec-${f.section} cols-${f.columns} align-${f.align} meta-${f.meta}`;
   }
 
   // ---------- text transforms ----------
@@ -958,6 +995,11 @@ Time: 4/4
     }
     if (!state.songs.find(s => s.id === state.current)) state.current = state.songs[0].id;
     if (!Array.isArray(state.sets)) state.sets = [];
+    if (!state.sheetStyleV1) { // switch everyone to the lead sheet look once
+      state.songs.forEach(s => s.fmt = { ...DEFAULT_FMT, ...(s.fmt || {}), ...SHEET_PRESET });
+      state.defaultFmt = { ...DEFAULT_FMT, ...(state.defaultFmt || {}), ...SHEET_PRESET };
+      state.sheetStyleV1 = true;
+    }
   }
   let saveT;
   function save() {
@@ -1129,8 +1171,11 @@ Time: 4/4
     }).join("");
   }
   function setFmt(k, v) {
-    const s = cur(); s.fmt = { ...fmtOf(s), [k]: v }; s.updated = Date.now();
+    const s = cur();
+    const preset = k === "style" ? (v === "sheet" ? SHEET_PRESET : BARLINE_PRESET) : {};
+    s.fmt = { ...fmtOf(s), [k]: v, ...preset }; s.updated = Date.now();
     render(); save();
+    if (k === "style") renderFmt();
   }
 
   // ---------- stage ----------
