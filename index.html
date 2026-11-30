@@ -343,6 +343,25 @@ body.dragging, body.dragging * { cursor: grabbing !important; user-select: none;
 .findbody input { box-sizing: border-box; height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); width: 100%; }
 a.btn { text-decoration: none; color: var(--ink); }
 
+/* ---------- chart from audio ---------- */
+.audiodlg { position: fixed; inset: 0; z-index: 35; background: rgba(10,12,16,.45); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.ad-card { width: min(560px, 100%); max-height: calc(100vh - 32px); overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.ad-card h2 { font-family: var(--f-chord); font-size: 22px; margin: 0; }
+.ad-card #adStep1, .ad-card #adStep2 { display: flex; flex-direction: column; gap: 10px; }
+.ad-card [hidden] { display: none !important; }
+.ad-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+#adLyrics { width: 100%; box-sizing: border-box; resize: vertical; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); color: var(--ink); font: 14px/1.5 var(--f-ui); }
+.ad-help { margin: 0; font-size: 13.5px; }
+.ad-card .btn:disabled { opacity: .45; cursor: default; }
+.ad-lines { list-style: none; margin: 0; padding: 8px 8px 8px 14px; max-height: 40vh; overflow: auto; background: var(--paper); border: 1px solid var(--line); border-radius: 8px; font-size: 15px; line-height: 1.6; }
+.ad-lines li { padding: 0 6px; }
+.ad-lines li.sec { margin-left: -6px; font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding-top: 6px; }
+.ad-lines li.done { color: var(--muted); }
+.ad-lines li.next { background: var(--accent-soft); border-radius: 4px; font-weight: 600; }
+.ad-lines li small { color: var(--accent); font-variant-numeric: tabular-nums; margin-left: 6px; }
+.ad-controls { display: flex; align-items: center; gap: 10px; }
+.ad-tap { flex: 1; height: 54px !important; font-size: 18px !important; }
+
 /* ---------- library panes and sets ---------- */
 .pane { display: flex; flex-direction: column; gap: 12px; flex: 1; min-height: 0; overflow-y: auto; }
 .pane > * { flex-shrink: 0; }
@@ -561,7 +580,11 @@ body.text-off .desk { display: none; }
       </div>
     </div>
   </details>
-  <button class="btn primary" id="newSong">+ New song</button>
+  <div class="dfoot">
+    <button class="btn primary" id="newSong">+ New song</button>
+    <button class="btn" id="fromAudio" title="Listen to a recording and write out its chords, key and tempo">♫ Chart from audio…</button>
+    <input type="file" id="audioFile" accept="audio/*,.mp3,.m4a,.wav,.aac,.ogg,.flac" hidden>
+  </div>
   <input id="filter" type="search" placeholder="Search library" aria-label="Search library">
   <ul class="songs" id="songList"></ul>
   <div class="dfoot">
@@ -601,6 +624,33 @@ body.text-off .desk { display: none; }
     <button class="btn" id="stPrev" aria-label="Previous song">‹ Prev</button>
     <span id="stPos" aria-live="polite"></span>
     <button class="btn" id="stNext" aria-label="Next song">Next ›</button>
+  </div>
+</div>
+<div class="audiodlg" id="audioDlg" hidden role="dialog" aria-modal="true" aria-labelledby="adTitle">
+  <div class="ad-card">
+    <div class="dhead"><h2 id="adTitle">Chart from audio</h2><button class="btn icon" id="adClose" aria-label="Close">×</button></div>
+    <div id="adStep1">
+      <div class="ad-row"><button class="btn" id="adPick" type="button">Choose recording…</button><span class="dnote" id="adFile">No recording chosen</span></div>
+      <label class="lbl" for="adLyrics">Lyrics (optional)</label>
+      <textarea id="adLyrics" rows="9" placeholder="Paste the lyrics, one line per sung line. Section names like Verse 1 or Chorus on their own line are kept."></textarea>
+      <p class="dnote">With lyrics, you'll tap along as each line starts so Barline knows where the chords fall. Without lyrics you get the chords as bars.</p>
+      <div class="dfoot"><button class="btn primary" id="adGo" type="button" disabled>Write chords</button></div>
+    </div>
+    <div id="adStep2" hidden>
+      <p class="ad-help">Press <b>Space</b> or <b>Tap</b> as each line starts. <b>Backspace</b> undoes the last tap.</p>
+      <ul class="ad-lines" id="adLines"></ul>
+      <div class="ad-controls">
+        <button class="btn" id="adPlay" type="button">▶ Play</button>
+        <span class="dnote" id="adTime">0:00</span>
+        <button class="btn primary ad-tap" id="adTap" type="button">Tap</button>
+      </div>
+      <div class="dfoot">
+        <button class="btn" id="adRestart" type="button">Start over</button>
+        <button class="btn" id="adSkip" type="button" title="Spread the lines evenly instead of tapping">Skip tapping</button>
+        <button class="btn primary" id="adFinish" type="button" disabled>Finish</button>
+      </div>
+    </div>
+    <p class="dnote" id="adStatus"></p>
   </div>
 </div>
 <div class="toast" id="toast" hidden></div>
@@ -968,7 +1018,7 @@ body.text-off .desk { display: none; }
   }
 
   // ---------- charts copied from a web page (HTML on the clipboard) ----------
-  const BUILD = "2026-11-29.6"; // shown in the ⋯ menu so it's clear which version is running
+  const BUILD = "2026-11-30.1"; // shown in the ⋯ menu so it's clear which version is running
   let lastPaste = null; // kept so it can be saved for troubleshooting
   function htmlToChart(html) {
     let doc;
@@ -2854,6 +2904,316 @@ Time: 4/4
     await pasteClipboard();
   }
   $("pasteNew").addEventListener("click", pasteAsNewSong);
+
+  // ---------- chord chart from an audio recording ----------
+  // Decodes the audio, finds the beat, measures which notes sound on each beat (chroma),
+  // matches major/minor chords (favouring the song's key), smooths the result and writes bars.
+  function makeFFT(n) {
+    const rev = new Uint32Array(n), cos = new Float32Array(n / 2), sin = new Float32Array(n / 2);
+    for (let i = 0, bits = Math.log2(n); i < n; i++) { let r = 0; for (let b = 0; b < bits; b++) r |= ((i >> b) & 1) << (bits - 1 - b); rev[i] = r; }
+    for (let i = 0; i < n / 2; i++) { cos[i] = Math.cos(-2 * Math.PI * i / n); sin[i] = Math.sin(-2 * Math.PI * i / n); }
+    return (re, im) => {
+      for (let i = 0; i < n; i++) { const j = rev[i]; if (j > i) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
+      for (let size = 2; size <= n; size <<= 1) {
+        const half = size >> 1, step = n / size;
+        for (let i = 0; i < n; i += size) for (let k = 0; k < half; k++) {
+          const a = i + k, b = a + half, c = cos[k * step], s2 = sin[k * step];
+          const tr = re[b] * c - im[b] * s2, ti = re[b] * s2 + im[b] * c;
+          re[b] = re[a] - tr; im[b] = im[a] - ti; re[a] += tr; im[a] += ti;
+        }
+      }
+    };
+  }
+  const tick = () => new Promise(r => setTimeout(r, 0));
+  async function audioToChart(file, progress) {
+    progress("Decoding audio…");
+    const AC = window.AudioContext || window.webkitAudioContext;
+    const ac = new AC();
+    const decoded = await ac.decodeAudioData(await file.arrayBuffer());
+    try { ac.close(); } catch (e) {}
+    const sr = 11025, len = Math.ceil(decoded.duration * sr);
+    const off = new OfflineAudioContext(1, len, sr);
+    const src = off.createBufferSource(); src.buffer = decoded; src.connect(off.destination); src.start();
+    const x = (await off.startRendering()).getChannelData(0);
+    if (decoded.duration < 8) throw new Error("the recording is too short");
+
+    // 1) onset strength (spectral flux) at ~43 frames per second, for tempo and beats
+    progress("Finding the beat…");
+    const N1 = 1024, H1 = 256, fft1 = makeFFT(N1), win1 = new Float32Array(N1).map((_, i) => 0.5 - 0.5 * Math.cos(2 * Math.PI * i / N1));
+    const nf1 = Math.max(0, Math.floor((x.length - N1) / H1)), env = new Float32Array(nf1), envLow = new Float32Array(nf1);
+    const lowBins = Math.max(2, Math.round(160 * N1 / sr)); // kick drum and bass
+    let prev = new Float32Array(N1 / 2), re = new Float32Array(N1), im = new Float32Array(N1);
+    for (let f = 0; f < nf1; f++) {
+      for (let i = 0; i < N1; i++) { re[i] = x[f * H1 + i] * win1[i]; im[i] = 0; }
+      fft1(re, im);
+      let flux = 0;
+      let low = 0;
+      for (let k = 1; k < N1 / 2 * 0.6; k++) { const m = Math.log(1 + 100 * Math.hypot(re[k], im[k])); const d = m - prev[k]; if (d > 0) { flux += d; if (k < lowBins) low += d; } prev[k] = m; }
+      env[f] = flux; envLow[f] = low;
+      if (f % 2000 === 0) await tick();
+    }
+    const fps = sr / H1;
+    let mean = 0; for (const v of env) mean += v; mean /= env.length || 1;
+    const e = Float32Array.from(env, v => Math.max(0, v - mean));
+    let bestLag = 0, bestScore = -Infinity;
+    for (let bpm = 60; bpm <= 180; bpm += 0.5) {
+      const lag = 60 * fps / bpm; let sc = 0, n = 0;
+      for (let i = 0; i + lag * 2 < e.length; i += 2) { sc += e[i] * (e[Math.round(i + lag)] + 0.5 * e[Math.round(i + 2 * lag)]); n++; }
+      sc = sc / (n || 1) * Math.exp(-0.5 * Math.pow(Math.log2(bpm / 110) / 0.9, 2)); // gentle preference for 110 BPM
+      if (sc > bestScore) { bestScore = sc; bestLag = lag; }
+    }
+    const period = bestLag, tempo = Math.round(60 * fps / period);
+    let bestPh = 0, bestPhScore = -Infinity;
+    for (let ph = 0; ph < period; ph += 0.5) {
+      let sc = 0; for (let t = ph; t < e.length; t += period) sc += e[Math.round(t)] + 0.5 * ((e[Math.round(t) - 1] || 0) + (e[Math.round(t) + 1] || 0));
+      if (sc > bestPhScore) { bestPhScore = sc; bestPh = ph; }
+    }
+    // the grid may have locked onto off-beats (hi-hats): pick the half that lines up with kick drum and bass attacks
+    const lowScore = ph => { let sc = 0; for (let t = ph; t < envLow.length; t += period) sc += envLow[Math.round(t)] + 0.5 * ((envLow[Math.round(t) - 1] || 0) + (envLow[Math.round(t) + 1] || 0)); return sc; };
+    const alt = (bestPh + period / 2) % period;
+    if (lowScore(alt) > lowScore(bestPh) * 1.15) bestPh = alt;
+    // beat grid, each beat nudged to the strongest attack nearby so the grid doesn't drift
+    const beats = [];
+    for (let t = bestPh; t < e.length; t += period) {
+      const w = Math.max(1, Math.round(period * 0.12)), c0 = Math.round(t);
+      let bt = c0, bv = -1; for (let k = c0 - w; k <= c0 + w; k++) if (k >= 0 && k < e.length && e[k] > bv) { bv = e[k]; bt = k; }
+      const use = bv > 0 ? bt : t; beats.push((use * H1 + N1 / 2) / sr); t = use; // follow the music (time at the middle of the window)
+    }
+
+    // 2) chroma: how strongly each of the 12 notes sounds, plus bass notes
+    progress("Listening for chords…");
+    const N2 = 4096, H2 = 1024, fft2 = makeFFT(N2), win2 = new Float32Array(N2).map((_, i) => 0.5 - 0.5 * Math.cos(2 * Math.PI * i / N2));
+    const binPc = new Int8Array(N2 / 2).fill(-1), binBass = new Uint8Array(N2 / 2);
+    for (let k = 1; k < N2 / 2; k++) {
+      const fr = k * sr / N2; if (fr < 55 || fr > 2100) continue;
+      binPc[k] = ((Math.round(12 * Math.log2(fr / 440) + 69) % 12) + 12) % 12;
+      binBass[k] = fr < 220 ? 1 : 0;
+    }
+    const nf2 = Math.max(0, Math.floor((x.length - N2) / H2));
+    const chroma = [], bass = [], energy = [];
+    re = new Float32Array(N2); im = new Float32Array(N2);
+    for (let f = 0; f < nf2; f++) {
+      let en = 0;
+      for (let i = 0; i < N2; i++) { const v = x[f * H2 + i]; re[i] = v * win2[i]; im[i] = 0; en += v * v; }
+      fft2(re, im);
+      const c = new Float32Array(12), b = new Float32Array(12);
+      for (let k = 1; k < N2 / 2; k++) { const pc = binPc[k]; if (pc < 0) continue; const m = Math.sqrt(Math.hypot(re[k], im[k])); c[pc] += m; if (binBass[k]) b[pc] += m; }
+      chroma.push(c); bass.push(b); energy.push(en / N2);
+      if (f % 200 === 0) { progress(`Listening for chords… ${Math.round(100 * f / nf2)}%`); await tick(); }
+    }
+    const frameTime = f => (f * H2 + N2 / 2) / sr;
+
+    // 3) key from the overall notes (Krumhansl profiles)
+    const total = new Float32Array(12); chroma.forEach(c => c.forEach((v, i) => total[i] += v));
+    const MAJ = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88], MIN = [6.33, 2.68, 3.52, 5.38, 2.6, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
+    const corr = (a, b) => { const ma = a.reduce((s, v) => s + v, 0) / 12, mb = b.reduce((s, v) => s + v, 0) / 12; let n = 0, da = 0, db = 0; for (let i = 0; i < 12; i++) { n += (a[i] - ma) * (b[i] - mb); da += (a[i] - ma) ** 2; db += (b[i] - mb) ** 2; } return n / Math.sqrt(da * db || 1); };
+    let key = { idx: 0, minor: false }, kBest = -Infinity;
+    for (let r = 0; r < 12; r++) for (const minor of [false, true]) {
+      const prof = (minor ? MIN : MAJ).map((_, i) => (minor ? MIN : MAJ)[(i - r + 12) % 12]);
+      const c = corr(total, prof); if (c > kBest) { kBest = c; key = { idx: r, minor }; }
+    }
+
+    // 4) chord per beat: templates, bass and key preference, then smoothing (Viterbi)
+    const beatVec = [], beatBass = [], beatEn = [];
+    let fi = 0;
+    for (let bI = 0; bI < beats.length; bI++) {
+      const t0 = beats[bI], t1 = beats[bI + 1] || t0 + period / fps;
+      const c = new Float32Array(12), b = new Float32Array(12); let n = 0, en = 0;
+      while (fi < chroma.length && frameTime(fi) < t0) fi++;
+      for (let j = fi; j < chroma.length && frameTime(j) < t1; j++) { for (let i = 0; i < 12; i++) { c[i] += chroma[j][i]; b[i] += bass[j][i]; } en += energy[j]; n++; }
+      beatVec.push(c); beatBass.push(b); beatEn.push(n ? en / n : 0);
+    }
+    const STATES = []; for (let r = 0; r < 12; r++) { STATES.push({ r, minor: false }); STATES.push({ r, minor: true }); }
+    const relMaj = key.minor ? (key.idx + 3) % 12 : key.idx, DIA = [[0, false], [2, true], [4, true], [5, false], [7, false], [9, true]];
+    const diatonic = st => DIA.some(([d, m]) => (relMaj + d) % 12 === st.r && m === st.minor) || (key.minor && st.r === (key.idx + 7) % 12 && !st.minor);
+    const maxEn = Math.max(...beatEn, 1e-9);
+    // correlation of each beat's notes (minus their average) with each chord's notes
+    const tpls = STATES.map(st => { const t = new Float32Array(12).fill(-0.3); t[st.r] = 1; t[(st.r + (st.minor ? 3 : 4)) % 12] = 0.9; t[(st.r + 7) % 12] = 0.8; const m = t.reduce((a, v) => a + v, 0) / 12; return t.map(v => v - m); });
+    const tplN = tpls.map(t => Math.hypot(...t));
+    const emit = beatVec.map((c0, t) => {
+      const m = c0.reduce((a, v) => a + v, 0) / 12, c = c0.map(v => v - m), norm = Math.hypot(...c) || 1;
+      const b = beatBass[t], bm = b.reduce((a, v) => a + v, 0) / 12, bn = Math.max(...b.map(v => v - bm)) || 1;
+      return STATES.map((st, si) => {
+        let dot = 0; for (let i = 0; i < 12; i++) dot += c[i] * tpls[si][i];
+        return dot / (norm * tplN[si]) + 0.15 * Math.max(0, b[st.r] - bm) / bn + (diatonic(st) ? 0.05 : 0);
+      });
+    });
+    const SW = 0.18; // cost of changing chord
+    let score = emit[0] ? emit[0].slice() : [];
+    const back = [];
+    for (let t = 1; t < emit.length; t++) {
+      const best = Math.max(...score), bi = score.indexOf(best), ns = [], bk = [];
+      for (let s2 = 0; s2 < STATES.length; s2++) {
+        if (score[s2] >= best - SW) { ns.push(score[s2] + emit[t][s2]); bk.push(s2); } else { ns.push(best - SW + emit[t][s2]); bk.push(bi); }
+      }
+      score = ns; back.push(bk);
+    }
+    const path = new Array(emit.length);
+    if (emit.length) { path[emit.length - 1] = score.indexOf(Math.max(...score)); for (let t = emit.length - 1; t > 0; t--) path[t - 1] = back[t - 1][path[t]]; }
+    const names = useFlats(key) ? FL : SH;
+    const label = beatVec.map((_, t) => beatEn[t] < maxEn * 0.01 ? null : names[STATES[path[t]].r] + (STATES[path[t]].minor ? "m" : ""));
+
+    // 5) bars of 4 beats: choose where bar 1 starts so chord changes fall on bar lines
+    let off4 = 0, offBest = -1;
+    for (let o = 0; o < 4; o++) { let sc = 0; for (let t = 1; t < label.length; t++) if (label[t] !== label[t - 1] && (t - o) % 4 === 0) sc++; if (sc > offBest) { offBest = sc; off4 = o; } }
+    let first = label.findIndex(Boolean), last = label.length - 1 - [...label].reverse().findIndex(Boolean);
+    if (first < 0) throw new Error("no chords could be heard in the recording");
+    first = first - ((first - off4) % 4 + 4) % 4;
+    const bars = [], barChanges = [];
+    const timeOfBeat = i => i < beats.length ? beats[i] : beats[beats.length - 1] + (i - beats.length + 1) * period / fps;
+    for (let t = Math.max(0, first); t <= last; t += 4) {
+      const q = [0, 1, 2, 3].map(k => label[t + k] || label[t] || null).filter(Boolean);
+      if (!q.length) { bars.push("N.C."); continue; }
+      const h1 = q.slice(0, 2), h2 = q.slice(2);
+      const maj = a => { const cnt = {}; a.forEach(v => cnt[v] = (cnt[v] || 0) + 1); return Object.entries(cnt).sort((p, r) => r[1] - p[1])[0][0]; };
+      const a1 = maj(h1), a2 = h2.length ? maj(h2) : a1;
+      bars.push(a1 === a2 ? a1 : a1 + " " + a2);
+      // chord changes on the bar / half-bar grid (steadier than beat by beat), for lining up with lyrics
+      const pushCh = (tm, c) => { if (!barChanges.length || barChanges[barChanges.length - 1].chord !== c) barChanges.push({ t: tm, chord: c }); };
+      pushCh(timeOfBeat(t), a1); if (a2 !== a1) pushCh(timeOfBeat(t + 2), a2);
+    }
+    // four bars per line, repeated lines collapsed into x2, x3…
+    const lines = []; for (let i = 0; i < bars.length; i += 4) lines.push("| " + bars.slice(i, i + 4).join(" | ") + " |");
+    const out = [];
+    for (let i = 0; i < lines.length;) { let j = i + 1; while (j < lines.length && lines[j] === lines[i]) j++; out.push(lines[i] + (j - i > 1 ? " x" + (j - i) : "")); i = j; }
+    const title = niceName(file.name.replace(/\.(mp3|m4a|wav|aac|ogg|oga|flac|webm|mp4)$/i, ".txt"));
+    // chord changes in time, for lining up with lyrics
+    const changes = barChanges;
+    const text = `Title: ${title}\nKey: ${keyName(key)}\nTempo: ${tempo}\nTime: 4/4\n\n> Chords worked out from the recording. Check them by ear; 7ths, sus and slash chords show as plain major or minor.\n\n[Chords]\n${out.join("\n")}\n`;
+    return { text, title, key, tempo, changes, beats, barSec: 4 * period / fps, duration: decoded.duration };
+  }
+  // Puts the detected chords onto pasted lyrics, using the times each line starts (tapped, or spread evenly)
+  function lyricsWithChords(an, lyricText, starts) {
+    const src = lyricText.replace(/\r\n?/g, "\n").split("\n");
+    const items = []; // {section} or {line, start, end}
+    let li = 0;
+    for (const raw of src) {
+      const t = raw.trim();
+      if (!t) { items.push({ blank: true }); continue; }
+      if (SECTION_RE.test(t) || /^\[[^\]]+\]$/.test(t)) {
+        const m = t.match(SECTION_RE), name = m ? m[1] : t.replace(/^\[|\]$/g, "");
+        items.push({ section: (/[a-z]/.test(name) ? name.replace(/^./, c => c.toUpperCase()) : titleCase(name)), count: m && m[2] ? m[2].replace(/\D/g, "") : "" }); continue;
+      }
+      items.push({ line: t, start: starts[li], idx: li }); li++;
+    }
+    const lines = items.filter(x => x.line != null);
+    const durs = lines.map((x, i) => lines[i + 1] ? lines[i + 1].start - x.start : null).filter(d => d > 0).sort((a, b) => a - b);
+    const typical = durs.length ? durs[Math.floor(durs.length / 2)] : an.barSec * 2;
+    lines.forEach((x, i) => {
+      const nx = lines[i + 1], pv = lines[i - 1], pvDur = pv && x.start - pv.start < typical * 2.5 ? x.start - pv.start : typical;
+      // the last line of a section (or song) has no next tap: assume it lasts as long as the line before it
+      x.end = nx && nx.start - x.start < Math.max(typical, pvDur) * 2.5 ? nx.start : x.start + pvDur;
+    });
+    const beat = an.barSec / 4;
+    const chordAt = (t, tol = 0.15) => { let c = null; for (const ch of an.changes) { if (ch.t <= t + tol) c = ch.chord; else break; } return c; };
+    const barsBetween = (t0, t1) => {
+      const out = [];
+      for (let t = t0; t < t1 - an.barSec * 0.25; t += an.barSec) { const a = chordAt(t + 0.05), b = chordAt(t + an.barSec / 2 + 0.05); if (a) out.push(a === b || !b ? a : a + " " + b); }
+      const rows = []; for (let i = 0; i < out.length; i += 4) rows.push("| " + out.slice(i, i + 4).join(" | ") + " |");
+      return rows;
+    };
+    const res = [];
+    // intro: chords before the first sung line
+    if (lines.length && lines[0].start > an.barSec * 0.9) { const first = an.changes.length ? an.changes[0].t : 0; const intro = barsBetween(first, lines[0].start); if (intro.length) res.push("[Intro]", ...intro, ""); }
+    let lastPlaced = null;
+    for (const x of items) {
+      if (x.blank) { if (res.length && res[res.length - 1] !== "") res.push(""); continue; }
+      if (x.section) { if (res.length && res[res.length - 1] !== "") res.push(""); res.push(`[${x.section}]` + (x.count ? " x" + x.count : "")); lastPlaced = null; continue; }
+      const text = x.line, words = [...text.matchAll(/\S+/g)].map(m => m.index);
+      const ins = [];
+      // a change within half a beat of the tap belongs at the start of the line (taps and downbeats rarely match exactly)
+      const startChord = chordAt(x.start, beat * 0.5);
+      if (startChord) { ins.push({ at: 0, chord: startChord }); lastPlaced = startChord; }
+      for (const ch of an.changes) {
+        if (ch.t <= x.start + beat * 0.5 || ch.t >= x.end - beat * 0.5) continue;
+        const f = (ch.t - x.start) / (x.end - x.start);
+        let at = words[Math.min(words.length - 1, Math.floor(f * words.length))];
+        if (at === undefined) at = text.length;
+        if (ins.length && ins[ins.length - 1].at >= at) { const nxt = words.find(w => w > ins[ins.length - 1].at); at = nxt !== undefined ? nxt : text.length; }
+        if (ch.chord !== lastPlaced) { ins.push({ at, chord: ch.chord }); lastPlaced = ch.chord; }
+      }
+      let s2 = text;
+      for (const c of ins.slice().reverse()) s2 = s2.slice(0, c.at) + "[" + c.chord + "]" + s2.slice(c.at);
+      res.push(s2);
+    }
+    // outro: chords after the last sung line
+    if (lines.length) { const endT = lines[lines.length - 1].end, lastT = an.changes.length ? an.changes[an.changes.length - 1].t + an.barSec : endT; const outro = barsBetween(endT, Math.min(an.duration, lastT)); if (outro.length) res.push("", "[Outro]", ...outro); }
+    return `Title: ${an.title}\nKey: ${keyName(an.key)}\nTempo: ${an.tempo}\nTime: 4/4\n\n> Chords worked out from the recording. Check them by ear.\n\n` + res.join("\n").replace(/\n{3,}/g, "\n\n").trim() + "\n";
+  }
+  // dialog: choose recording (+ lyrics) → analyse → tap along → chart
+  const ad = { file: null, an: null, taps: [], lines: [], audio: null, url: null };
+  const adStatus = m => { $("adStatus").textContent = m || ""; };
+  function adOpen() {
+    closePanels(); ad.file = null; ad.an = null;
+    $("adFile").textContent = "No recording chosen"; $("adGo").disabled = true; adStatus("");
+    $("adStep1").hidden = false; $("adStep2").hidden = true; $("audioDlg").hidden = false;
+  }
+  function adClose() {
+    $("audioDlg").hidden = true;
+    if (ad.audio) { ad.audio.pause(); ad.audio = null; }
+    if (ad.url) { URL.revokeObjectURL(ad.url); ad.url = null; }
+  }
+  function adFinishSong(text) {
+    const s = addSong(text); openSong(s.id); renderList(); save(); adClose();
+    toast(`Chords written for “${titleOf(s)}”. Check them by ear.`);
+  }
+  function adRenderLines() {
+    const lyr = $("adLyrics").value.replace(/\r\n?/g, "\n").split("\n").map(l => l.trim()).filter(Boolean);
+    let k = 0;
+    $("adLines").innerHTML = lyr.map(l => {
+      if (SECTION_RE.test(l) || /^\[[^\]]+\]$/.test(l)) return `<li class="sec">${esc(l.replace(/^\[|\]$/g, ""))}</li>`;
+      const i = k++, t = ad.taps[i];
+      const fmt = t != null ? ` <small>${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}</small>` : "";
+      return `<li class="${t != null ? "done" : i === ad.taps.length ? "next" : ""}" data-i="${i}">${esc(l)}${fmt}</li>`;
+    }).join("");
+    ad.lines = k;
+    const nx = $("adLines").querySelector("li.next"); if (nx) nx.scrollIntoView({ block: "nearest" });
+    $("adFinish").disabled = ad.taps.length < ad.lines;
+    $("adTap").textContent = ad.taps.length < ad.lines ? "Tap" : "All lines tapped";
+  }
+  function adTap() {
+    if (!ad.audio || ad.taps.length >= ad.lines) return;
+    if (ad.audio.paused) { ad.audio.play(); $("adPlay").textContent = "❚❚ Pause"; }
+    ad.taps.push(ad.audio.currentTime); adRenderLines();
+  }
+  $("fromAudio").addEventListener("click", adOpen);
+  $("adClose").addEventListener("click", adClose);
+  $("adPick").addEventListener("click", () => $("audioFile").click());
+  $("audioFile").addEventListener("change", e => {
+    const file = e.target.files[0]; e.target.value = ""; if (!file) return;
+    ad.file = file; ad.an = null; $("adFile").textContent = file.name; $("adGo").disabled = false; adStatus("");
+  });
+  $("adGo").addEventListener("click", async () => {
+    if (!ad.file) return;
+    $("adGo").disabled = true;
+    try {
+      if (!ad.an) ad.an = await audioToChart(ad.file, adStatus);
+      adStatus("");
+      if (!$("adLyrics").value.trim()) { adFinishSong(ad.an.text); return; }
+      ad.taps = []; ad.url = URL.createObjectURL(ad.file); ad.audio = new Audio(ad.url);
+      ad.audio.addEventListener("timeupdate", () => { const t = ad.audio.currentTime; $("adTime").textContent = `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`; });
+      ad.audio.addEventListener("ended", () => { $("adPlay").textContent = "▶ Play"; });
+      $("adStep1").hidden = true; $("adStep2").hidden = false; adRenderLines(); $("adTap").focus();
+    } catch (err) { adStatus("Couldn't read that recording: " + (err && err.message ? err.message : "unknown error")); }
+    $("adGo").disabled = false;
+  });
+  $("adPlay").addEventListener("click", () => { if (!ad.audio) return; if (ad.audio.paused) { ad.audio.play(); $("adPlay").textContent = "❚❚ Pause"; } else { ad.audio.pause(); $("adPlay").textContent = "▶ Play"; } $("adTap").focus(); });
+  $("adTap").addEventListener("click", adTap);
+  $("adRestart").addEventListener("click", () => { ad.taps = []; if (ad.audio) { ad.audio.pause(); ad.audio.currentTime = 0; $("adPlay").textContent = "▶ Play"; } adRenderLines(); $("adTap").focus(); });
+  $("adFinish").addEventListener("click", () => adFinishSong(lyricsWithChords(ad.an, $("adLyrics").value, ad.taps)));
+  $("adSkip").addEventListener("click", () => {
+    // spread the lines evenly from the first chord (after a short intro) to the last
+    const ch = ad.an.changes, t0 = (ch[0] ? ch[0].t : 0) + ad.an.barSec * 2, t1 = ch.length ? ch[ch.length - 1].t : ad.an.duration;
+    const n = Math.max(1, ad.lines), step = (t1 - t0) / n;
+    adFinishSong(lyricsWithChords(ad.an, $("adLyrics").value, Array.from({ length: n }, (_, i) => t0 + i * step)));
+  });
+  document.addEventListener("keydown", e => {
+    if ($("audioDlg").hidden) return;
+    if (e.key === "Escape") { adClose(); return; }
+    if ($("adStep2").hidden) return;
+    if (e.key === " " || e.code === "Space") { e.preventDefault(); adTap(); }
+    else if (e.key === "Backspace") { e.preventDefault(); ad.taps.pop(); adRenderLines(); }
+  }, true);
 
   // ---------- sets ----------
   let openSetId = null;
