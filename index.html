@@ -1046,7 +1046,7 @@ body.text-off .desk { display: none; }
   }
 
   // ---------- charts copied from a web page (HTML on the clipboard) ----------
-  const BUILD = "2026-12-01.6"; // shown in the ⋯ menu so it's clear which version is running
+  const BUILD = "2026-12-01.7"; // shown in the ⋯ menu so it's clear which version is running
   let lastPaste = null; // kept so it can be saved for troubleshooting
   function htmlToChart(html) {
     let doc;
@@ -1243,12 +1243,29 @@ body.text-off .desk { display: none; }
       return l;
     }).join("\n");
   }
+  // "And Heaven and nature / sing," → one line, when a narrow column wrapped the lyric
+  function joinWrappedLyrics(text, sure) {
+    const ls = text.split("\n");
+    const lyric = l => l.trim() && !/^\s*(\[[^\]]*\]\s*$|>|\w+:\s)/.test(l) && !chordTokens(l.replace(/\[[^\]]*\]/g, " ").trim() || "x") && /[a-z]/i.test(l.replace(/\[[^\]]*\]/g, ""));
+    const plainShort = l => lyric(l) && !/\[/.test(l) && l.trim().split(/\s+/).length <= 4 && !SECTION_RE.test(l.trim());
+    const cands = [];
+    for (let i = 1; i < ls.length; i++) {
+      const prev = ls[i - 1], words = prev.replace(/\[[^\]]*\]/g, "").trim();
+      if (!lyric(prev) || /[.!?;:"”)]$/.test(words) || !plainShort(ls[i])) continue;
+      if ((words + " " + ls[i].trim()).length > 48 || cands[cands.length - 1] === i - 1) continue; // one wrap per line
+      cands.push(i);
+    }
+    // only when the paste shows the pattern (or came from a PDF): a lowercase start is the giveaway
+    if (!sure && cands.filter(i => /^[a-z]/.test(ls[i].trim())).length < 3) return text;
+    for (let n = cands.length - 1; n >= 0; n--) { const i = cands[n]; ls[i - 1] = ls[i - 1].replace(/\s+$/, "") + " " + ls[i].trim(); ls.splice(i, 1); }
+    return ls.join("\n");
+  }
   function cleanChartText(text, fileName) {
     text = numbersToChords(fixLookalikes(text.replace(/\r\n?/g, "\n")), fileName);
     // Ultimate Guitar markup: [ch]G[/ch], [tab]…[/tab]
     text = text.replace(/\[ch\]([^\[]*?)\[\/ch\]/gi, "$1").replace(/\[\/?tab\]/gi, "");
     const lines = text.replace(/\r\n?/g, "\n").split("\n"), meta = [];
-    const title = (lines.find(l => l.trim()) || "").replace(/\s*\[.*$/, "").trim();
+    const title = ((text.match(/^\s*Title:\s*(.+)$/im) || [])[1] || (lines.find(l => l.trim()) || "")).replace(/\s*\[.*$/, "").trim();
     const out = [];
     let copyright = null;
     for (let i = 0; i < lines.length; i++) {
@@ -1262,13 +1279,54 @@ body.text-off .desk { display: none; }
       if ((m = t.match(/^CCLI Licen[cs]e\s*#?\s*(\d+)/i))) { meta.push("License: " + m[1]); continue; }
       if (/^(©|\(c\)\s)/i.test(t) && !/^\s*(Title|Artist|Key):/i.test(t)) { copyright = (copyright ? copyright + " | " : "") + t.replace(/^(©|\(c\))\s*/i, "").replace(/©\s*/g, "").trim(); continue; }
       if (/^(For use solely|All rights reserved|www\.ccli\.com)/i.test(t)) continue;
-      if (title && i > 2 && t.startsWith(title + " - ")) continue; // running footer "Title - V1, PC…"
+      if (title && i > 2 && (t.startsWith(title + " - ") || new RegExp("^" + title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s*-\\s*\\d*$").test(t))) continue; // running header/footer "Title - 2"
       // arrangement order like "V1, PC, C1, V2, B, C1×2"
       if (/^[A-Z][A-Za-z]{0,6}\d*(?:\s*[×x]\s*\d+)?(?:\s*,\s*[A-Z][A-Za-z]{0,6}\d*(?:\s*[×x]\s*\d+)?){3,}$/.test(t)) { out.push("> " + t); continue; }
       out.push(lines[i]);
     }
     if (copyright) meta.push("Copyright: " + copyright);
-    return (meta.length ? meta.join("\n") + "\n" : "") + out.join("\n");
+    return (meta.length ? meta.join("\n") + "\n" : "") + cleanTabResidue(out).join("\n");
+  }
+  // Guitar tab that a copy or OCR broke apart ("elBG -2-3-5--", "3---|"): drop the pieces, keep any chords or labels mixed in.
+  // Intact tab (a block of full string lines) is left alone.
+  function cleanTabResidue(lines) {
+    const TAB_TOK = /^(?:[eEBGDAlI|]{0,2}[0O]?)?(?=[-\d|]*-)[-\d|]+\]?$|^\|-*\|?$/, LABEL_TOK = /^[eEBGDAlI|]{1,4}[0O]?$/;
+    const clean = l => /^\s*[A-Ga-g][#b]?\s*\|[-\d|hpbrx\/\\~()\s]{12,}$/.test(l);
+    const residue = l => !clean(l) && /--|\d-\d|-\d|\|-/.test(l) && l.trim().split(/\s+/).some(t => TAB_TOK.test(t));
+    const isLabel = l => /^\s*\[[^\]]+\]\s*$/.test(l) || SECTION_RE.test(l.trim());
+    const out = lines.slice();
+    let start = 0;
+    for (let i = 0; i <= out.length; i++) {
+      if (i < out.length && !isLabel(out[i])) continue;
+      const sec = []; for (let k = start; k < i; k++) sec.push(k);
+      start = i + 1;
+      const bad = sec.filter(k => residue(out[k]));
+      if (!bad.length || sec.filter(k => clean(out[k])).length >= 4) continue;
+      const drop = new Set(), kept = new Set();
+      for (const k of bad) {
+        const toks = out[k].trim().split(/\s+/); let j = 0;
+        while (j < toks.length && LABEL_TOK.test(toks[j])) j++; // string names before the tab
+        const rest = toks.slice(j).filter(t => !TAB_TOK.test(t)).join(" ").replace(/^\s*\[?\s*\]?\s*$/, "");
+        const bits = (rest.match(/\[[^\]]+\]/g) || []), chords = rest.replace(/\[[^\]]+\]/g, " ").trim();
+        const keep = [...bits, ...(chords && chordTokens(chords) ? [chords] : [])];
+        if (keep.length) { out[k] = keep.join("\n"); kept.add(k); } else drop.add(k);
+      }
+      // lone string names and OCR crumbs next to the dropped tab ("E", "elB", "wes")
+      for (let pass = 0; pass < 3; pass++) for (const k of sec) {
+        if (drop.has(k) || kept.has(k)) continue;
+        const t = out[k].trim(); if (!t || t.length > 4 || isLabel(out[k])) continue;
+        if (!(drop.has(k - 1) || drop.has(k + 1))) continue;
+        if (LABEL_TOK.test(t) || /^[\w|\]\-]{1,4}$/.test(t) && !(chordTokens(t) && !/^[eEBGDA]$/.test(t))) drop.add(k);
+      }
+      // only a string or two survived: it's not usable on its own
+      const left = sec.filter(k => !drop.has(k) && clean(out[k]));
+      if (left.length && left.length < 4) left.forEach(k => drop.add(k));
+      const first = sec.find(k => drop.has(k));
+      if (sec.every(k => drop.has(k) || !out[k].trim() || !kept.has(k) && out[k].trim().length <= 3 && !/^[A-G][#b]?m?$/.test(out[k].trim()))) out[first] = "> Tab: see the original chart";
+      else drop.forEach(k => { out[k] = null; });
+      if (out[first] === "> Tab: see the original chart") sec.forEach(k => { if (k !== first && out[k].trim()) out[k] = null; });
+    }
+    return out.filter(l => l !== null).join("\n").split("\n");
   }
 
   // Lines before the first section that only repeat the title or artist (many sites print them twice)
@@ -1874,6 +1932,10 @@ Time: 4/4
     if (!raw) return;
     if (/\n/.test(raw.trim())) setTimeout(afterChartPaste, 0);
     const r = convertChordsOverLyrics(raw);
+    // copied out of a PDF viewer: narrow columns wrapped the lyrics, and the columns can come out mixed up
+    const pdfCopy = /^\s*page \d+\s*(\/|of)\s*\d+\s*$/im.test(lastPaste ? lastPaste.plain : "") || !!html && !/<(?!meta\b)[a-z]/i.test(html);
+    r.text = joinWrappedLyrics(r.text, pdfCopy);
+    if (pdfCopy && fromPage && /\n/.test(raw.trim())) setTimeout(() => toast("Copied from a PDF? Copies can mix up the columns. Opening the PDF itself keeps everything in order.", "Open PDF…", () => $("importFile").click(), 10000), 700);
     if (spreadUsed) setTimeout(() => toast("This copy didn't include chord positions, so chords were spread across each line as a guess. Importing the original PDF places them exactly.", null, null, 8000), 600);
     if (fromPage && parseSong(r.text).chords.length < 2) { e.preventDefault(); pasteRejected = true; toast(NOT_A_CHART, null, null, 6000); return; }
     let s = ta.selectionStart, eSel = ta.selectionEnd;
@@ -2692,6 +2754,8 @@ Time: 4/4
         }
       }
       items = items.filter(it => it.s);
+      // charts that use dots for spaces: the chords are positioned pieces, so turn the dots into spaces and keep positions
+      if (items.filter(it => /[^.\s]\.+[^.\s]/.test(it.s) && !/ /.test(it.s.trim())).length > items.length * 0.1) items.forEach(it => { it.s = it.s.replace(/\./g, " "); });
       if (!items.length) items = await ocrPageItems(page); // a picture of a chart: read the text with OCR
       if (!items.length) continue;
       const sizes = items.map(i => i.size).sort((a, b) => a - b), bodySize = sizes[Math.floor(sizes.length / 2)];
@@ -2779,9 +2843,7 @@ Time: 4/4
         numRows.forEach(r => r.items.forEach(it => { it.s = it.s.replace(/\S+/g, t => isNumChord(t) ? numToChord(t, key) : t); }));
       }
       // charts that use dots as spaces are read as text and lined up by measured width
-      const dottedItems = items.filter(it => /[^.\s]\.+[^.\s]/.test(it.s) && !/ /.test(it.s.trim())).length;
-      if (dottedItems > items.length * 0.15) { for (const col of [left, right]) body.push(...col.map(r => r.items.map(it => it.raw).join("").trim()), ""); dotted = true; }
-      else for (const col of [left, right]) body.push(...rowsToLines(col, bodySize));
+      for (const col of [left, right]) body.push(...rowsToLines(col, bodySize));
     }
     if (copyright) meta.copyright = copyright.replace(/\s+/g, " ").trim();
     const head = [["Title", meta.title], ["Artist", meta.artist], ["Key", meta.key], ["Tempo", meta.tempo], ["Time", meta.time], ["CCLI", meta.ccli], ["Copyright", meta.copyright], ["License", meta.license]]
@@ -2814,9 +2876,14 @@ Time: 4/4
     for (const it of items) {
       const last = g[g.length - 1];
       if (last && !it.nojoin && it.x - last.end < size * 0.2 && !/^\s/.test(it.s)) { last.t += it.s.trim(); last.end = it.x + it.w; }
-      else g.push({ t: it.s.trim(), x: it.x, end: it.x + it.w });
+      else { const lead = it.s.length - it.s.trimStart().length, full = textW(it.s) || 1; g.push({ t: it.s.trim(), x: it.x + it.w * textW(it.s.slice(0, lead)) / full, end: it.x + it.w * textW(it.s.trimEnd()) / full }); }
     }
-    return g.flatMap(x => { const parts = x.t.split(/\s+/); return parts.length > 1 ? parts.map((t, k) => ({ t, x: x.x + (x.end - x.x) * k / parts.length, end: x.end })) : [x]; });
+    // a piece holding several chords ("F      Bdim7"): place each by the measured width of the text before it
+    return g.flatMap(x => {
+      const ms = [...x.t.matchAll(/\S+/g)]; if (ms.length < 2) return [x];
+      const full = textW(x.t) || 1;
+      return ms.map(m => ({ t: m[0], x: x.x + (x.end - x.x) * textW(x.t.slice(0, m.index)) / full, end: x.x + (x.end - x.x) * textW(x.t.slice(0, m.index + m[0].length)) / full }));
+    });
   }
   function chordRow(items, size) {
     const g = chordGroups(items, size);
