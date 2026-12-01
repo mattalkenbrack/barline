@@ -1018,7 +1018,7 @@ body.text-off .desk { display: none; }
   }
 
   // ---------- charts copied from a web page (HTML on the clipboard) ----------
-  const BUILD = "2026-11-30.1"; // shown in the ⋯ menu so it's clear which version is running
+  const BUILD = "2026-12-01.1"; // shown in the ⋯ menu so it's clear which version is running
   let lastPaste = null; // kept so it can be saved for troubleshooting
   function htmlToChart(html) {
     let doc;
@@ -1766,11 +1766,11 @@ Time: 4/4
   }
 
   let toastT;
-  function toast(msg, action, onAction) {
+  function toast(msg, action, onAction, ms) {
     const t = $("toast");
     t.innerHTML = `<span>${esc(msg)}</span>` + (action ? ` <button type="button" id="toastAct">${esc(action)}</button>` : "");
     if (action) $("toastAct").onclick = () => { t.hidden = true; onAction(); };
-    t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, action ? 7000 : 1800);
+    t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, ms || (action ? 7000 : 1800));
   }
   function convertSummary(r) {
     const p = [];
@@ -1797,7 +1797,11 @@ Time: 4/4
 
   // ---------- events ----------
   ta.addEventListener("input", onEdit);
+  // pastes onto the page must contain a chord chart; the text editor accepts anything
+  let pasteFromPage = false, pasteRejected = false;
+  const NOT_A_CHART = "Whoops! That doesn't look like a chord chart to me… Copy a chord chart and try again.";
   ta.addEventListener("paste", e => {
+    const fromPage = pasteFromPage; pasteFromPage = false;
     let raw = e.clipboardData && e.clipboardData.getData("text/plain");
     const html = e.clipboardData && e.clipboardData.getData("text/html");
     if (html || raw) lastPaste = { build: BUILD, plain: raw || "", html: html || "", at: new Date().toISOString() };
@@ -1818,6 +1822,7 @@ Time: 4/4
     if (!raw) return;
     if (/\n/.test(raw.trim())) setTimeout(afterChartPaste, 0);
     const r = convertChordsOverLyrics(raw);
+    if (fromPage && parseSong(r.text).chords.length < 2) { e.preventDefault(); pasteRejected = true; toast(NOT_A_CHART, null, null, 6000); return; }
     let s = ta.selectionStart, eSel = ta.selectionEnd;
     const prev = ta.value;
     // a multi-line paste made while the cursor is in a header line goes below the header instead
@@ -2040,7 +2045,9 @@ Time: 4/4
       ta.setSelectionRange(endOfLine, endOfLine);
       const dt = new DataTransfer(); dt.setData("text/plain", "\n" + txt); if (html) dt.setData("text/html", html);
       const before = ta.value;
+      pasteFromPage = true;
       ta.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
+      if (pasteRejected) { pasteRejected = false; return; }
       if (ta.value === before) applyText(before.slice(0, endOfLine) + "\n" + txt + before.slice(endOfLine));
       afterChartPaste();
     });
@@ -2087,7 +2094,9 @@ Time: 4/4
     ta.setSelectionRange(before.length, before.length);
     const dt = new DataTransfer(); dt.setData("text/plain", txt);
     const html = e.clipboardData.getData("text/html"); if (html) dt.setData("text/html", html);
+    pasteFromPage = true;
     ta.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
+    if (pasteRejected) { pasteRejected = false; return; }
     if (ta.value === before) applyText(before + (before && !before.endsWith("\n") ? "\n" : "") + txt.replace(/\r\n?/g, "\n"));
   });
 
@@ -2896,7 +2905,9 @@ Time: 4/4
     if (!clip || !clip.trim()) { toast("Click in the editor and press Ctrl+V or ⌘V to paste"); return; }
     const before = ta.value;
     const dt = new DataTransfer(); dt.setData("text/plain", clip); if (html) dt.setData("text/html", html);
+    pasteFromPage = true;
     ta.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
+    if (pasteRejected) { pasteRejected = false; return; }
     if (ta.value === before) insert(clip.replace(/\r\n?/g, "\n"));
   }
   async function pasteAsNewSong() {
@@ -2937,17 +2948,16 @@ Time: 4/4
     const x = (await off.startRendering()).getChannelData(0);
     if (decoded.duration < 8) throw new Error("the recording is too short");
 
-    // 1) onset strength (spectral flux) at ~43 frames per second, for tempo and beats
+    // ---- 1) note attacks (all, and low: kick drum + bass) at ~43 frames per second
     progress("Finding the beat…");
     const N1 = 1024, H1 = 256, fft1 = makeFFT(N1), win1 = new Float32Array(N1).map((_, i) => 0.5 - 0.5 * Math.cos(2 * Math.PI * i / N1));
     const nf1 = Math.max(0, Math.floor((x.length - N1) / H1)), env = new Float32Array(nf1), envLow = new Float32Array(nf1);
-    const lowBins = Math.max(2, Math.round(160 * N1 / sr)); // kick drum and bass
+    const lowBins = Math.max(2, Math.round(160 * N1 / sr));
     let prev = new Float32Array(N1 / 2), re = new Float32Array(N1), im = new Float32Array(N1);
     for (let f = 0; f < nf1; f++) {
       for (let i = 0; i < N1; i++) { re[i] = x[f * H1 + i] * win1[i]; im[i] = 0; }
       fft1(re, im);
-      let flux = 0;
-      let low = 0;
+      let flux = 0, low = 0;
       for (let k = 1; k < N1 / 2 * 0.6; k++) { const m = Math.log(1 + 100 * Math.hypot(re[k], im[k])); const d = m - prev[k]; if (d > 0) { flux += d; if (k < lowBins) low += d; } prev[k] = m; }
       env[f] = flux; envLow[f] = low;
       if (f % 2000 === 0) await tick();
@@ -2955,132 +2965,233 @@ Time: 4/4
     const fps = sr / H1;
     let mean = 0; for (const v of env) mean += v; mean /= env.length || 1;
     const e = Float32Array.from(env, v => Math.max(0, v - mean));
+
+    // ---- 2) tempo (autocorrelation, gentle preference near 110 BPM) and phase
     let bestLag = 0, bestScore = -Infinity;
-    for (let bpm = 60; bpm <= 180; bpm += 0.5) {
+    for (let bpm = 50; bpm <= 200; bpm += 0.5) {
       const lag = 60 * fps / bpm; let sc = 0, n = 0;
       for (let i = 0; i + lag * 2 < e.length; i += 2) { sc += e[i] * (e[Math.round(i + lag)] + 0.5 * e[Math.round(i + 2 * lag)]); n++; }
-      sc = sc / (n || 1) * Math.exp(-0.5 * Math.pow(Math.log2(bpm / 110) / 0.9, 2)); // gentle preference for 110 BPM
+      sc = sc / (n || 1) * Math.exp(-0.5 * Math.pow(Math.log2(bpm / 110) / 0.9, 2));
       if (sc > bestScore) { bestScore = sc; bestLag = lag; }
     }
-    const period = bestLag, tempo = Math.round(60 * fps / period);
-    let bestPh = 0, bestPhScore = -Infinity;
-    for (let ph = 0; ph < period; ph += 0.5) {
-      let sc = 0; for (let t = ph; t < e.length; t += period) sc += e[Math.round(t)] + 0.5 * ((e[Math.round(t) - 1] || 0) + (e[Math.round(t) + 1] || 0));
-      if (sc > bestPhScore) { bestPhScore = sc; bestPh = ph; }
+    let period = bestLag;
+    // ---- 3) beats by dynamic programming: the chain of beats that best fits the attacks while letting the spacing
+    //         change gradually (follows tempo drift); kick drum and bass attacks count extra so beats prefer them
+    const sd = arr => { const m = arr.reduce((p, q) => p + q, 0) / (arr.length || 1); return Math.sqrt(arr.reduce((p, q) => p + (q - m) ** 2, 0) / (arr.length || 1)) || 1; };
+    const eS = sd(e), lS = sd(envLow);
+    const strength = Float32Array.from(e, (v, i) => v / eS + 0.8 * envLow[i] / lS);
+    const dp = new Float32Array(strength.length), from = new Int32Array(strength.length).fill(-1);
+    const lo = Math.round(period * 0.6), hi = Math.round(period * 1.6), tight = 6;
+    for (let t = 0; t < strength.length; t++) {
+      let best = -Infinity, bi = -1;
+      for (let pr = t - hi; pr <= t - lo; pr++) { if (pr < 0) continue; const v = dp[pr] - tight * Math.log((t - pr) / period) ** 2 * 10; if (v > best) { best = v; bi = pr; } }
+      dp[t] = strength[t] + (bi >= 0 ? Math.max(0, best) : 0); from[t] = bi >= 0 && best > 0 ? bi : -1;
+      if (t % 4000 === 0) await tick();
     }
-    // the grid may have locked onto off-beats (hi-hats): pick the half that lines up with kick drum and bass attacks
-    const lowScore = ph => { let sc = 0; for (let t = ph; t < envLow.length; t += period) sc += envLow[Math.round(t)] + 0.5 * ((envLow[Math.round(t) - 1] || 0) + (envLow[Math.round(t) + 1] || 0)); return sc; };
-    const alt = (bestPh + period / 2) % period;
-    if (lowScore(alt) > lowScore(bestPh) * 1.15) bestPh = alt;
-    // beat grid, each beat nudged to the strongest attack nearby so the grid doesn't drift
-    const beats = [];
-    for (let t = bestPh; t < e.length; t += period) {
-      const w = Math.max(1, Math.round(period * 0.12)), c0 = Math.round(t);
-      let bt = c0, bv = -1; for (let k = c0 - w; k <= c0 + w; k++) if (k >= 0 && k < e.length && e[k] > bv) { bv = e[k]; bt = k; }
-      const use = bv > 0 ? bt : t; beats.push((use * H1 + N1 / 2) / sr); t = use; // follow the music (time at the middle of the window)
-    }
+    let endT = strength.length - 1, endBest = -Infinity;
+    for (let t = Math.max(0, strength.length - hi); t < strength.length; t++) if (dp[t] > endBest) { endBest = dp[t]; endT = t; }
+    let beatFrames = []; for (let t = endT; t >= 0; t = from[t]) beatFrames.push(t);
+    beatFrames.reverse();
+    // still on the off-beat? kick and bass attacks fall on the beat
+    const lowAt = f => (envLow[Math.round(f)] || 0) + 0.5 * ((envLow[Math.round(f) - 1] || 0) + (envLow[Math.round(f) + 1] || 0));
+    const mids = beatFrames.slice(1).map((f, i) => (f + beatFrames[i]) / 2);
+    if (mids.reduce((p, f) => p + lowAt(f), 0) > beatFrames.reduce((p, f) => p + lowAt(f), 0) * 1.15) beatFrames = mids.map(Math.round);
+    const beats = beatFrames.map(f => (f * H1 + N1 / 2) / sr);
+    const tempo = Math.round(60 * (beats.length - 1) / (beats[beats.length - 1] - beats[0] || 1));
+    const beatSec = 60 / tempo;
 
-    // 2) chroma: how strongly each of the 12 notes sounds, plus bass notes
-    progress("Listening for chords…");
+    // ---- 4) tuning: how far the recording sits from A=440 (in cents)
+    progress("Checking the tuning…");
     const N2 = 4096, H2 = 1024, fft2 = makeFFT(N2), win2 = new Float32Array(N2).map((_, i) => 0.5 - 0.5 * Math.cos(2 * Math.PI * i / N2));
+    const nf2 = Math.max(0, Math.floor((x.length - N2) / H2));
+    const hist = new Float32Array(100);
+    re = new Float32Array(N2); im = new Float32Array(N2);
+    const mags = new Float32Array(N2 / 2);
+    for (let f = 0; f < nf2; f += 6) {
+      for (let i = 0; i < N2; i++) { re[i] = x[f * H2 + i] * win2[i]; im[i] = 0; }
+      fft2(re, im);
+      for (let k = 1; k < N2 / 2; k++) mags[k] = Math.hypot(re[k], im[k]);
+      const lo = Math.round(110 * N2 / sr), hi = Math.round(1000 * N2 / sr);
+      for (let k = lo; k < hi; k++) {
+        const a = mags[k - 1], bq = mags[k], c = mags[k + 1];
+        if (bq > a && bq > c && bq > 0.01) {
+          const delta = 0.5 * (a - c) / (a - 2 * bq + c), fr = (k + delta) * sr / N2;
+          const cents = ((1200 * Math.log2(fr / 440)) % 100 + 150) % 100; // 0..99, 50 = in tune
+          hist[Math.floor(cents)] += bq;
+        }
+      }
+      if (f % 300 === 0) await tick();
+    }
+    let sx = 0, sy = 0; for (let i = 0; i < 100; i++) { const ang = 2 * Math.PI * (i - 50) / 100; sx += hist[i] * Math.cos(ang); sy += hist[i] * Math.sin(ang); }
+    const tuneCents = Math.atan2(sy, sx) * 100 / (2 * Math.PI); // -50..50
+    const ref = 440 * Math.pow(2, tuneCents / 1200);
+
+    // ---- 5) chroma (12 note strengths) and bass, tuned, then smoothed over time to calm drum hits
+    progress("Listening for chords…");
     const binPc = new Int8Array(N2 / 2).fill(-1), binBass = new Uint8Array(N2 / 2);
     for (let k = 1; k < N2 / 2; k++) {
-      const fr = k * sr / N2; if (fr < 55 || fr > 2100) continue;
-      binPc[k] = ((Math.round(12 * Math.log2(fr / 440) + 69) % 12) + 12) % 12;
-      binBass[k] = fr < 220 ? 1 : 0;
+      const fr = k * sr / N2; if (fr < 50 || fr > 2100) continue;
+      binPc[k] = ((Math.round(12 * Math.log2(fr / ref) + 69) % 12) + 12) % 12;
+      binBass[k] = fr < 230 ? 1 : 0;
     }
-    const nf2 = Math.max(0, Math.floor((x.length - N2) / H2));
-    const chroma = [], bass = [], energy = [];
-    re = new Float32Array(N2); im = new Float32Array(N2);
+    let chroma = [], bass = [];
+    const energy = [];
     for (let f = 0; f < nf2; f++) {
       let en = 0;
       for (let i = 0; i < N2; i++) { const v = x[f * H2 + i]; re[i] = v * win2[i]; im[i] = 0; en += v * v; }
       fft2(re, im);
       const c = new Float32Array(12), b = new Float32Array(12);
-      for (let k = 1; k < N2 / 2; k++) { const pc = binPc[k]; if (pc < 0) continue; const m = Math.sqrt(Math.hypot(re[k], im[k])); c[pc] += m; if (binBass[k]) b[pc] += m; }
+      for (let k = 1; k < N2 / 2; k++) { const pc = binPc[k]; if (pc < 0) continue; const m = Math.sqrt(Math.hypot(re[k], im[k])); if (binBass[k]) b[pc] += m; else c[pc] += m; }
+      for (let i = 0; i < 12; i++) c[i] += 0.5 * b[i];
       chroma.push(c); bass.push(b); energy.push(en / N2);
       if (f % 200 === 0) { progress(`Listening for chords… ${Math.round(100 * f / nf2)}%`); await tick(); }
     }
+    const median5 = arr => arr.map((_, f) => { const o = new Float32Array(12); for (let i = 0; i < 12; i++) { const w = []; for (let k = -2; k <= 2; k++) { const g = arr[f + k]; if (g) w.push(g[i]); } w.sort((p, q) => p - q); o[i] = w[w.length >> 1]; } return o; });
+    chroma = median5(chroma); bass = median5(bass);
     const frameTime = f => (f * H2 + N2 / 2) / sr;
 
-    // 3) key from the overall notes (Krumhansl profiles)
+    // ---- 6) key (Krumhansl profiles)
     const total = new Float32Array(12); chroma.forEach(c => c.forEach((v, i) => total[i] += v));
     const MAJ = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88], MIN = [6.33, 2.68, 3.52, 5.38, 2.6, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
-    const corr = (a, b) => { const ma = a.reduce((s, v) => s + v, 0) / 12, mb = b.reduce((s, v) => s + v, 0) / 12; let n = 0, da = 0, db = 0; for (let i = 0; i < 12; i++) { n += (a[i] - ma) * (b[i] - mb); da += (a[i] - ma) ** 2; db += (b[i] - mb) ** 2; } return n / Math.sqrt(da * db || 1); };
+    const corr = (a, b2) => { const ma = a.reduce((q, v) => q + v, 0) / 12, mb = b2.reduce((q, v) => q + v, 0) / 12; let n = 0, da = 0, db = 0; for (let i = 0; i < 12; i++) { n += (a[i] - ma) * (b2[i] - mb); da += (a[i] - ma) ** 2; db += (b2[i] - mb) ** 2; } return n / Math.sqrt(da * db || 1); };
     let key = { idx: 0, minor: false }, kBest = -Infinity;
     for (let r = 0; r < 12; r++) for (const minor of [false, true]) {
-      const prof = (minor ? MIN : MAJ).map((_, i) => (minor ? MIN : MAJ)[(i - r + 12) % 12]);
+      const P = minor ? MIN : MAJ, prof = P.map((_, i) => P[(i - r + 12) % 12]);
       const c = corr(total, prof); if (c > kBest) { kBest = c; key = { idx: r, minor }; }
     }
 
-    // 4) chord per beat: templates, bass and key preference, then smoothing (Viterbi)
+    // ---- 7) chord per beat over a richer vocabulary, then smoothing (Viterbi)
     const beatVec = [], beatBass = [], beatEn = [];
     let fi = 0;
     for (let bI = 0; bI < beats.length; bI++) {
-      const t0 = beats[bI], t1 = beats[bI + 1] || t0 + period / fps;
+      const t0 = beats[bI], t1 = beats[bI + 1] || t0 + beatSec;
       const c = new Float32Array(12), b = new Float32Array(12); let n = 0, en = 0;
       while (fi < chroma.length && frameTime(fi) < t0) fi++;
       for (let j = fi; j < chroma.length && frameTime(j) < t1; j++) { for (let i = 0; i < 12; i++) { c[i] += chroma[j][i]; b[i] += bass[j][i]; } en += energy[j]; n++; }
       beatVec.push(c); beatBass.push(b); beatEn.push(n ? en / n : 0);
     }
-    const STATES = []; for (let r = 0; r < 12; r++) { STATES.push({ r, minor: false }); STATES.push({ r, minor: true }); }
-    const relMaj = key.minor ? (key.idx + 3) % 12 : key.idx, DIA = [[0, false], [2, true], [4, true], [5, false], [7, false], [9, true]];
-    const diatonic = st => DIA.some(([d, m]) => (relMaj + d) % 12 === st.r && m === st.minor) || (key.minor && st.r === (key.idx + 7) % 12 && !st.minor);
-    const maxEn = Math.max(...beatEn, 1e-9);
-    // correlation of each beat's notes (minus their average) with each chord's notes
-    const tpls = STATES.map(st => { const t = new Float32Array(12).fill(-0.3); t[st.r] = 1; t[(st.r + (st.minor ? 3 : 4)) % 12] = 0.9; t[(st.r + 7) % 12] = 0.8; const m = t.reduce((a, v) => a + v, 0) / 12; return t.map(v => v - m); });
+    // name, intervals with weights, and a small penalty so plain chords win unless the extra note is clearly there
+    const KINDS = [
+      { q: "", iv: [[0, 1], [4, .9], [7, .8]], pen: 0 },
+      { q: "m", iv: [[0, 1], [3, .9], [7, .8]], pen: 0 },
+      { q: "7", iv: [[0, 1], [4, .85], [7, .7], [10, .75]], pen: .045 },
+      { q: "maj7", iv: [[0, 1], [4, .85], [7, .7], [11, .75]], pen: .055 },
+      { q: "m7", iv: [[0, 1], [3, .85], [7, .7], [10, .75]], pen: .045 },
+      { q: "sus4", iv: [[0, 1], [5, .9], [7, .8]], pen: .06 },
+      { q: "sus2", iv: [[0, 1], [2, .9], [7, .8]], pen: .07 },
+      { q: "dim", iv: [[0, 1], [3, .9], [6, .8]], pen: .08 },
+    ];
+    const STATES = []; for (let r = 0; r < 12; r++) KINDS.forEach((k, ki) => STATES.push({ r, ki }));
+    const relMaj = key.minor ? (key.idx + 3) % 12 : key.idx;
+    const DIA = [[0, [0, 3, 5]], [2, [1, 4, 6, 5]], [4, [1, 4]], [5, [0, 3, 6, 5]], [7, [0, 2, 5, 6]], [9, [1, 4, 6, 5]], [11, [7]], [10, [0, 6]]];
+    const diatonic = st => DIA.some(([d, ks]) => (relMaj + d) % 12 === st.r && ks.includes(st.ki)) || (key.minor && st.r === (key.idx + 7) % 12 && (st.ki === 0 || st.ki === 2));
+    // chord patterns include each note's overtones (a 5th and a 3rd above), which real instruments always add
+    const tpls = STATES.map(st => {
+      const t = new Float32Array(12).fill(-0.25);
+      KINDS[st.ki].iv.forEach(([iv, w]) => { const n = (st.r + iv) % 12; t[n] += w + 0.25; t[(n + 7) % 12] += w * 0.3; t[(n + 4) % 12] += w * 0.12; });
+      const m = t.reduce((a, v) => a + v, 0) / 12; return t.map(v => v - m);
+    });
     const tplN = tpls.map(t => Math.hypot(...t));
     const emit = beatVec.map((c0, t) => {
       const m = c0.reduce((a, v) => a + v, 0) / 12, c = c0.map(v => v - m), norm = Math.hypot(...c) || 1;
       const b = beatBass[t], bm = b.reduce((a, v) => a + v, 0) / 12, bn = Math.max(...b.map(v => v - bm)) || 1;
       return STATES.map((st, si) => {
         let dot = 0; for (let i = 0; i < 12; i++) dot += c[i] * tpls[si][i];
-        return dot / (norm * tplN[si]) + 0.15 * Math.max(0, b[st.r] - bm) / bn + (diatonic(st) ? 0.05 : 0);
+        // bass: the root counts most, but another chord note in the bass (D/F#) still supports the chord
+        const tones = KINDS[st.ki].iv.map(v => (st.r + v[0]) % 12), bb = k => Math.max(0, b[k] - bm) / bn;
+        const bassFit = Math.max(bb(st.r), 0.6 * Math.max(...tones.slice(1).map(bb)));
+        return dot / (norm * tplN[si]) + 0.1 * bassFit + (diatonic(st) ? 0.05 : 0) - KINDS[st.ki].pen;
       });
     });
-    const SW = 0.18; // cost of changing chord
+    const SW = 0.2;
     let score = emit[0] ? emit[0].slice() : [];
     const back = [];
     for (let t = 1; t < emit.length; t++) {
-      const best = Math.max(...score), bi = score.indexOf(best), ns = [], bk = [];
+      const best = Math.max(...score), bi = score.indexOf(best), ns = new Array(STATES.length), bk = new Array(STATES.length);
       for (let s2 = 0; s2 < STATES.length; s2++) {
-        if (score[s2] >= best - SW) { ns.push(score[s2] + emit[t][s2]); bk.push(s2); } else { ns.push(best - SW + emit[t][s2]); bk.push(bi); }
+        // staying on the same root (e.g. D to Dsus4) is cheaper than jumping to a new chord
+        let from = s2, base = score[s2];
+        if (base < best - SW) { from = bi; base = best - SW; }
+        const sameRoot = s2 - (s2 % KINDS.length);
+        for (let q = sameRoot; q < sameRoot + KINDS.length; q++) if (q !== s2 && score[q] - SW * 0.4 > base) { base = score[q] - SW * 0.4; from = q; }
+        ns[s2] = base + emit[t][s2]; bk[s2] = from;
       }
       score = ns; back.push(bk);
     }
     const path = new Array(emit.length);
     if (emit.length) { path[emit.length - 1] = score.indexOf(Math.max(...score)); for (let t = emit.length - 1; t > 0; t--) path[t - 1] = back[t - 1][path[t]]; }
     const names = useFlats(key) ? FL : SH;
-    const label = beatVec.map((_, t) => beatEn[t] < maxEn * 0.01 ? null : names[STATES[path[t]].r] + (STATES[path[t]].minor ? "m" : ""));
+    const maxEn = Math.max(...beatEn, 1e-9);
+    const label = beatVec.map((_, t) => beatEn[t] < maxEn * 0.01 ? null : names[STATES[path[t]].r] + KINDS[STATES[path[t]].ki].q);
+    const margin = emit.map((row, t) => { const sorted = row.slice().sort((p, q) => q - p); return sorted[0] - sorted[1]; });
 
-    // 5) bars of 4 beats: choose where bar 1 starts so chord changes fall on bar lines
-    let off4 = 0, offBest = -1;
-    for (let o = 0; o < 4; o++) { let sc = 0; for (let t = 1; t < label.length; t++) if (label[t] !== label[t - 1] && (t - o) % 4 === 0) sc++; if (sc > offBest) { offBest = sc; off4 = o; } }
-    let first = label.findIndex(Boolean), last = label.length - 1 - [...label].reverse().findIndex(Boolean);
-    if (first < 0) throw new Error("no chords could be heard in the recording");
-    first = first - ((first - off4) % 4 + 4) % 4;
-    const bars = [], barChanges = [];
-    const timeOfBeat = i => i < beats.length ? beats[i] : beats[beats.length - 1] + (i - beats.length + 1) * period / fps;
-    for (let t = Math.max(0, first); t <= last; t += 4) {
-      const q = [0, 1, 2, 3].map(k => label[t + k] || label[t] || null).filter(Boolean);
-      if (!q.length) { bars.push("N.C."); continue; }
-      const h1 = q.slice(0, 2), h2 = q.slice(2);
-      const maj = a => { const cnt = {}; a.forEach(v => cnt[v] = (cnt[v] || 0) + 1); return Object.entries(cnt).sort((p, r) => r[1] - p[1])[0][0]; };
-      const a1 = maj(h1), a2 = h2.length ? maj(h2) : a1;
-      bars.push(a1 === a2 ? a1 : a1 + " " + a2);
-      // chord changes on the bar / half-bar grid (steadier than beat by beat), for lining up with lyrics
-      const pushCh = (tm, c) => { if (!barChanges.length || barChanges[barChanges.length - 1].chord !== c) barChanges.push({ t: tm, chord: c }); };
-      pushCh(timeOfBeat(t), a1); if (a2 !== a1) pushCh(timeOfBeat(t + 2), a2);
+    // ---- 8) time signature: where chord changes fall, and which beats are accented
+    const accent = beatFrames.map(f => (envLow[f] || 0) + 0.5 * ((envLow[f - 1] || 0) + (envLow[f + 1] || 0)));
+    const meterScore = M => {
+      let bestO = 0, best = -1;
+      for (let o = 0; o < M; o++) { let sc = 0; for (let t = 1; t < label.length; t++) if (label[t] !== label[t - 1] && (t - o) % M === 0) sc++; if (sc > best) { best = sc; bestO = o; } }
+      let changes = 0; for (let t = 1; t < label.length; t++) if (label[t] !== label[t - 1]) changes++;
+      let acc = 0, cnt = 0; for (let t = bestO; t < accent.length; t += M) { acc += accent[t]; cnt++; }
+      const accMean = accent.reduce((p, q) => p + q, 0) / (accent.length || 1);
+      return { M, off: bestO, sc: (changes ? best / changes : 0) + 0.25 * ((acc / (cnt || 1)) / (accMean || 1) - 1) };
+    };
+    const m4 = meterScore(4), m3 = meterScore(3);
+    const triple = m3.sc > m4.sc * 1.15 + 0.05;
+    const beatsPerBar = triple ? (tempo > 140 ? 6 : 3) : 4;
+    const timeSig = triple ? (tempo > 140 ? "6/8" : "3/4") : "4/4";
+    const off4 = (triple ? m3 : m4).off % beatsPerBar;
+
+    // ---- 9) segments: merge one-beat blips unless clearly heard, then add slash bass where the bass is clearly another note
+    const segs = [];
+    label.forEach((l, t) => { if (segs.length && segs[segs.length - 1].chord === l) segs[segs.length - 1].n++; else segs.push({ chord: l, start: t, n: 1 }); });
+    for (let i = 0; i < segs.length; i++) {
+      const sg = segs[i];
+      if (sg.n === 1 && sg.chord && margin[sg.start] < 0.08 && segs.length > 1) {
+        const nb = (segs[i - 1] && segs[i - 1].chord) ? segs[i - 1] : segs[i + 1];
+        if (nb && nb.chord) { nb.n += 1; if (nb === segs[i + 1]) nb.start = sg.start; segs.splice(i, 1); i--; }
+      }
     }
-    // four bars per line, repeated lines collapsed into x2, x3…
-    const lines = []; for (let i = 0; i < bars.length; i += 4) lines.push("| " + bars.slice(i, i + 4).join(" | ") + " |");
+    for (let i = 1; i < segs.length; i++) if (segs[i].chord === segs[i - 1].chord) { segs[i - 1].n += segs[i].n; segs.splice(i, 1); i--; }
+    const slashOf = sg => {
+      if (!sg.chord) return sg.chord;
+      const b = new Float32Array(12); for (let t = sg.start; t < sg.start + sg.n; t++) for (let i = 0; i < 12; i++) b[i] += beatBass[t][i];
+      const st = STATES[path[sg.start]], top = b.indexOf(Math.max(...b));
+      if (top === st.r) return sg.chord;
+      // a chord rooted on the bass note that fits nearly as well is simpler than a slash chord (Em, not Cmaj7/E)
+      const avg = si => { let v = 0; for (let t = sg.start; t < sg.start + sg.n; t++) v += emit[t][si]; return v / sg.n; };
+      const cur = avg(path[sg.start]);
+      let alt = -1, altV = -Infinity; STATES.forEach((s3, si) => { if (s3.r === top) { const v = avg(si); if (v > altV) { altV = v; alt = si; } } });
+      if (alt >= 0 && cur - altV < 0.05) return names[top] + KINDS[STATES[alt].ki].q;
+      const rel = (top - st.r + 12) % 12, tones = KINDS[st.ki].iv.map(v => v[0]);
+      const isTone = tones.includes(rel) || rel === 10 || rel === 11 || rel === 2;
+      return isTone && b[top] > 1.4 * b[st.r] ? sg.chord + "/" + names[top] : sg.chord;
+    };
+    segs.forEach(sg => sg.name = slashOf(sg));
+    const beatChord = new Array(label.length).fill(null);
+    segs.forEach(sg => { for (let t = sg.start; t < sg.start + sg.n; t++) beatChord[t] = sg.name; });
+
+    // ---- 10) bars
+    let first = beatChord.findIndex(Boolean), last = beatChord.length - 1 - [...beatChord].reverse().findIndex(Boolean);
+    if (first < 0) throw new Error("no chords could be heard in the recording");
+    first = first - ((first - off4) % beatsPerBar + beatsPerBar) % beatsPerBar;
+    const timeOfBeat = i => i < beats.length ? beats[Math.max(0, i)] : beats[beats.length - 1] + (i - beats.length + 1) * beatSec;
+    const bars = [], barChanges = [];
+    for (let t = first; t <= last; t += beatsPerBar) { // the first bar may start before the recording (those beats are empty)
+      const q = []; for (let k = 0; k < beatsPerBar; k++) q.push(t + k >= 0 ? beatChord[t + k] || null : null);
+      if (!q.some(Boolean)) { bars.push("N.C."); continue; }
+      // the chords in this bar, in order, at most four
+      const seq = []; q.forEach((c, k) => { const v = c || (seq.length ? seq[seq.length - 1].c : null); if (v && (!seq.length || seq[seq.length - 1].c !== v)) seq.push({ c: v, k }); });
+      bars.push(seq.slice(0, 4).map(z => z.c).join(" "));
+      seq.slice(0, 4).forEach(z => { if (!barChanges.length || barChanges[barChanges.length - 1].chord !== z.c) barChanges.push({ t: timeOfBeat(t + z.k), chord: z.c }); });
+    }
+    const perLine = beatsPerBar === 3 ? 4 : 4;
+    const lines = []; for (let i = 0; i < bars.length; i += perLine) lines.push("| " + bars.slice(i, i + perLine).join(" | ") + " |");
     const out = [];
     for (let i = 0; i < lines.length;) { let j = i + 1; while (j < lines.length && lines[j] === lines[i]) j++; out.push(lines[i] + (j - i > 1 ? " x" + (j - i) : "")); i = j; }
     const title = niceName(file.name.replace(/\.(mp3|m4a|wav|aac|ogg|oga|flac|webm|mp4)$/i, ".txt"));
-    // chord changes in time, for lining up with lyrics
-    const changes = barChanges;
-    const text = `Title: ${title}\nKey: ${keyName(key)}\nTempo: ${tempo}\nTime: 4/4\n\n> Chords worked out from the recording. Check them by ear; 7ths, sus and slash chords show as plain major or minor.\n\n[Chords]\n${out.join("\n")}\n`;
-    return { text, title, key, tempo, changes, beats, barSec: 4 * period / fps, duration: decoded.duration };
+    const tuneNote = Math.abs(tuneCents) >= 15 ? ` The recording is tuned ${tuneCents > 0 ? "about " + Math.round(tuneCents) + " cents sharp" : "about " + Math.round(-tuneCents) + " cents flat"} of A=440.` : "";
+    const text = `Title: ${title}\nKey: ${keyName(key)}\nTempo: ${tempo}\nTime: ${timeSig}\n\n> Chords worked out from the recording. Check them by ear.${tuneNote}\n\n[Chords]\n${out.join("\n")}\n`;
+    return { text, title, key, tempo, timeSig, changes: barChanges, beats, barSec: beatsPerBar * beatSec, beatSec, duration: decoded.duration };
   }
   // Puts the detected chords onto pasted lyrics, using the times each line starts (tapped, or spread evenly)
   function lyricsWithChords(an, lyricText, starts) {
@@ -3104,7 +3215,9 @@ Time: 4/4
       // the last line of a section (or song) has no next tap: assume it lasts as long as the line before it
       x.end = nx && nx.start - x.start < Math.max(typical, pvDur) * 2.5 ? nx.start : x.start + pvDur;
     });
-    const beat = an.barSec / 4;
+    const beat = an.beatSec || an.barSec / 4;
+    // taps snap to the nearest beat when close, so slightly early or late taps don't matter
+    starts = starts.map(t => { let best = t, bd = beat * 0.35; for (const b of an.beats) { const d = Math.abs(b - t); if (d < bd) { bd = d; best = b; } } return best; });
     const chordAt = (t, tol = 0.15) => { let c = null; for (const ch of an.changes) { if (ch.t <= t + tol) c = ch.chord; else break; } return c; };
     const barsBetween = (t0, t1) => {
       const out = [];
@@ -3138,7 +3251,7 @@ Time: 4/4
     }
     // outro: chords after the last sung line
     if (lines.length) { const endT = lines[lines.length - 1].end, lastT = an.changes.length ? an.changes[an.changes.length - 1].t + an.barSec : endT; const outro = barsBetween(endT, Math.min(an.duration, lastT)); if (outro.length) res.push("", "[Outro]", ...outro); }
-    return `Title: ${an.title}\nKey: ${keyName(an.key)}\nTempo: ${an.tempo}\nTime: 4/4\n\n> Chords worked out from the recording. Check them by ear.\n\n` + res.join("\n").replace(/\n{3,}/g, "\n\n").trim() + "\n";
+    return `Title: ${an.title}\nKey: ${keyName(an.key)}\nTempo: ${an.tempo}\nTime: ${an.timeSig || "4/4"}\n\n> Chords worked out from the recording. Check them by ear.\n\n` + res.join("\n").replace(/\n{3,}/g, "\n\n").trim() + "\n";
   }
   // dialog: choose recording (+ lyrics) → analyse → tap along → chart
   const ad = { file: null, an: null, taps: [], lines: [], audio: null, url: null };
