@@ -502,6 +502,7 @@ body.text-off .desk { display: none; }
     <button class="btn icon" id="moreBtn" aria-haspopup="true" aria-expanded="false" aria-controls="moreMenu" aria-label="More options" title="More options">⋯</button>
     <div class="menu" id="moreMenu" hidden>
       <button id="openFmt">Format…</button>
+      <button id="dupBtn" title="Make a copy of this chart to change, such as a version in another key">Duplicate chart</button>
       <button id="printBtn" title="Print, or choose Save as PDF in the print dialog">Print / PDF</button>
       <button id="docxBtn" title="An editable Word document (also opens in Pages and Google Docs)">Download Word (.docx)</button>
       <button id="choBtn" title="ChordPro, for chord chart apps like OnSong and Planning Center">Download ChordPro (.cho)</button>
@@ -1095,7 +1096,7 @@ body.text-off .desk { display: none; }
   }
 
   // ---------- charts copied from a web page (HTML on the clipboard) ----------
-  const BUILD = "2026-12-01.9"; // shown in the ⋯ menu so it's clear which version is running
+  const BUILD = "2026-12-01.10"; // shown in the ⋯ menu so it's clear which version is running
   let lastPaste = null; // kept so it can be saved for troubleshooting
   function htmlToChart(html) {
     let doc;
@@ -1831,8 +1832,9 @@ Time: 4/4
   }
   function peekLibrary(id) {
     const sets = state.sets.map(st => `<option value="${st.id}">${esc(st.name || "Untitled set")}</option>`).join("");
-    showPeek(id, `<button class="btn primary" data-pk="open">Open</button><select class="btn" aria-label="Add to a set"><option value="">+ Add to set…</option>${sets}<option value="new">New set…</option></select>`, (act, el) => {
+    showPeek(id, `<button class="btn primary" data-pk="open">Open</button><button class="btn" data-pk="dup" title="Make a copy of this chart">Duplicate</button><select class="btn" aria-label="Add to a set"><option value="">+ Add to set…</option>${sets}<option value="new">New set…</option></select>`, (act, el) => {
       if (act === "open") { openSong(id); closePanels(); setTab("write"); return; }
+      if (act === "dup") { if (duplicateSong(id)) { closePanels(); setTab("write"); } return; }
       if (act !== "select" || !el.value) return;
       let set = el.value === "new" ? null : setById(el.value);
       if (!set) { set = { id: uid(), name: "New set", songs: [] }; state.sets.push(set); }
@@ -2393,12 +2395,23 @@ Time: 4/4
     const s = addSong(NEW_SONG); s.draft = true; openSong(s.id); closePanels(); setTab("write");
     ta.focus(); ta.setSelectionRange(7, 7);
   });
-  $("dupSong").addEventListener("click", () => {
-    const c = cur();
-    if (c.draft) { toast("Write or paste a song first"); return; }
-    const text = c.text.replace(/^(\s*title:\s*)(.*)$/im, (m, a, b) => a + (b || "Untitled") + " (copy)");
-    const s = addSong(text, fmtOf(c)); openSong(s.id); renderList(); toast("Duplicated");
-  });
+  // a copy of a chart (same text and formatting), titled "… (copy)", opened for editing
+  function duplicateSong(id) {
+    const c = state.songs.find(x => x.id === id);
+    if (!c || c.draft || !c.text.trim()) { toast("Write or paste a song first"); return null; }
+    // "Free" → "Free (copy)", then "Free (copy 2)", …
+    const base = (titleOf(c).replace(/\s*\(copy(?: \d+)?\)$/i, "") || "Untitled"), titles = new Set(state.songs.map(titleOf));
+    let n = 1, name = base + " (copy)";
+    while (titles.has(name)) name = base + ` (copy ${++n})`;
+    let text = c.text.replace(/^(\s*title:[ \t]*)(.*)$/im, (m, a) => a + name);
+    if (!/^\s*title:/im.test(text)) text = "Title: " + name + "\n" + text;
+    const s = addSong(text, { ...fmtOf(c) });
+    openSong(s.id); renderList(); save();
+    toast(`Duplicated “${titleOf(c)}”. You're editing the copy.`);
+    return s;
+  }
+  $("dupSong").addEventListener("click", () => { if (duplicateSong(state.current)) closePanels(); });
+  $("dupBtn").addEventListener("click", () => duplicateSong(state.current));
   $("delSong").addEventListener("click", () => {
     const b = $("delSong");
     if (!b.classList.contains("armed")) { b.classList.add("armed"); b.textContent = "Click again to delete"; armT = setTimeout(disarm, 3000); return; }
@@ -3593,7 +3606,7 @@ Time: 4/4
       ${list.length ? `<ol class="setlist" id="setlist">${list.map((s, i) => { const k = songKey(parseSong(s.text)); return `<li data-id="${s.id}" class="${state.setNavId === set.id && s.id === state.current ? "here" : ""}"><span class="grip" title="Drag to reorder" aria-label="Drag to reorder">⠿</span><span class="n">${i + 1}</span><span class="sk">${k ? nameHTML(keyName(k).replace(/m$/, "")) + (k.minor ? "m" : "") : "–"}</span><button class="st" data-open="${s.id}" title="Open in editor">${esc(titleOf(s))}</button><button class="btn icon" data-act="remove" data-i="${i}" aria-label="Remove from set">×</button></li>`; }).join("")}</ol>`
         : `<p class="setsempty">Add songs to this set below.</p>`}
       <button class="btn" data-act="pick">+ Add songs…</button>
-      ${list.length ? `<div class="setexport"><span class="dnote">Export the whole set</span><button class="btn" data-exp="pdf" title="Print every chart, or choose Save as PDF in the print dialog">Print / PDF</button><button class="btn" data-exp="docx" title="One Word file, each song on a new page">Word</button><button class="btn" data-exp="cho" title="A .zip of ChordPro files">ChordPro</button><button class="btn" data-exp="txt" title="A .zip of text files">Text</button></div>` : ""}
+      ${list.length ? `<div class="setexport"><span class="dnote">Export the whole set</span><button class="btn" data-exp="pdfs" title="A separate PDF for each song">PDFs</button><button class="btn" data-exp="pdf" title="Print every chart in one go, or save them as one combined PDF">Print all</button><button class="btn" data-exp="docx" title="One Word file, each song on a new page">Word</button><button class="btn" data-exp="cho" title="A .zip of ChordPro files">ChordPro</button><button class="btn" data-exp="txt" title="A .zip of text files">Text</button></div>` : ""}
       <div class="dfoot">
         <button class="btn" data-act="addcur">+ Add current song</button>
         <button class="btn danger" data-act="delset">Delete set</button>
@@ -3884,6 +3897,103 @@ Time: 4/4
   $("docxBtn").addEventListener("click", () => downloadDocx().catch(e => toast("Couldn't make the Word file: " + (e.message || e))));
   $("choBtn").addEventListener("click", () => saveFile(fileBase() + ".cho", "text/plain", "cho", async () => new Blob([chordProText()], { type: "text/plain" })));
 
+  // ---------- PDF of one chart, drawn as real text (for exporting a set as separate files) ----------
+  async function loadJsPDF() {
+    if (!(window.jspdf && window.jspdf.jsPDF)) await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js");
+    return window.jspdf.jsPDF;
+  }
+  function songPdf(JsPDF, text, f) {
+    const song = parseSong(text), key = songKey(song), M = song.meta;
+    const real = v => v && !/ here$/i.test(v) ? v : "";
+    // the built-in PDF fonts only cover Western characters
+    const pt = t => String(t || "").replace(/[\u2018\u2019]/g, "'").replace(/[\u201C\u201D]/g, '"').replace(/[\u2013\u2014]/g, "-").replace(/\u2026/g, "...").replace(/♯/g, "#").replace(/♭/g, "b").normalize("NFC").replace(/[^\x09\x0A\x20-\x7E\xA0-\xFF]/g, "");
+    const a4 = f.paper === "a4", W = a4 ? 595.28 : 612, H = a4 ? 841.89 : 792, mg = a4 ? 40 : 40;
+    const doc = new JsPDF({ unit: "pt", format: a4 ? "a4" : "letter" });
+    const color = f.chordColor === "blue" ? [29, 93, 140] : f.chordColor === "red" ? [184, 50, 42] : [0, 0, 0];
+    const width = (t, size, bold) => { doc.setFont("helvetica", bold ? "bold" : "normal"); doc.setFontSize(size); return doc.getTextWidth(pt(t)); };
+    // lay out a lyric row: chords sit over the letter they change on, pushed right if they would overlap
+    const rowLayout = (segs, size) => {
+      let x = 0, lastEnd = -1e9; const chords = [], words = [];
+      for (const sg of segs) {
+        if (sg.chord) {
+          const name = chordText(sg.chord.t, key), at = Math.max(x, lastEnd + width(" ", size, true));
+          if (at > x) { words.push({ t: "", x, w: at - x }); x = at; }
+          chords.push({ t: name, x: at }); lastEnd = at + width(name, size, true);
+        }
+        const tx = pt(sg.text); if (tx) { words.push({ t: tx, x }); x += width(tx, size, false); }
+      }
+      return { chords, words, w: Math.max(x, lastEnd) };
+    };
+    const barsText = r => { const parts = []; if (r.rs) parts.push("||: "); r.bars.forEach((bar, i) => parts.push((i ? " | " : "| ") + bar.map(t => chordText(t.t, key)).join(" "))); parts.push(r.re ? " :||" : r.dbl ? " ||" : " |"); return parts.join("") + (r.count ? "   x" + r.count : ""); };
+    // pick a size so the widest line fits its column; two columns only if they still read well
+    const widest = size => Math.max(1, ...song.blocks.flatMap(b => b.rows.map(r => r.type === "lyric" ? rowLayout(r.segs, size).w : r.type === "bars" ? width(barsText(r), size, true) : 0)));
+    const gap = 26, full = W - 2 * mg;
+    let cols = f.columns === "2" ? 2 : 1, base = 11;
+    const colW = c => (full - (c - 1) * gap) / c;
+    const fit = c => Math.min(11.5, 11 * colW(c) / widest(11));
+    if (cols === 2 && fit(2) < 8.5) cols = 1;
+    base = Math.max(7, Math.min(11.5, fit(cols)));
+    const cw = colW(cols), lh = base * 1.22;
+    let page = 1, col = 0, y = 0, top = mg;
+    const title = real(M.title) || "Untitled";
+    // header
+    doc.setTextColor(0); doc.setFont("helvetica", "bold"); doc.setFontSize(22); doc.text(pt(title), mg, mg + 18);
+    y = mg + 18;
+    if (real(M.artist)) { doc.setFont("helvetica", "normal"); doc.setFontSize(10); y += 15; doc.text(pt(M.artist), mg, y); }
+    const ml = [];
+    if (key) ml.push("Key - " + (state.nash ? "1" : keyName(key)));
+    if (real(M.tempo)) ml.push("Tempo - " + M.tempo);
+    if (real(M.time)) ml.push("Time - " + M.time);
+    if (real(M.capo)) ml.push("Capo - " + M.capo);
+    if (ml.length) { doc.setFont("helvetica", "bold"); doc.setFontSize(10); y += 14; doc.text(pt(ml.join(" | ")), mg, y); }
+    top = y + 26; y = top;
+    const footer = [];
+    if (real(M.ccli)) footer.push("CCLI Song # " + M.ccli);
+    if (real(M.copyright)) footer.push((/^©/.test(M.copyright) ? "" : "© ") + M.copyright);
+    if (real(M.license)) footer.push("CCLI License # " + M.license);
+    const bottom = H - mg - (footer.length ? footer.length * 10 + 8 : 0);
+    const newCol = () => {
+      if (col < cols - 1) { col++; y = top; return; }
+      doc.addPage(); page++; col = 0; top = mg + 14; y = top;
+      doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(90); doc.text(pt(title + " - " + page), W - mg, mg, { align: "right" }); doc.setTextColor(0);
+    };
+    const room = h => { if (y + h > bottom && y > top + 1) newCol(); };
+    const X = () => mg + col * (cw + gap);
+    for (const b of song.blocks) {
+      const firstH = b.rows[0] && b.rows[0].type === "lyric" && !b.rows[0].plain ? lh * 2 : lh;
+      if (b.name) {
+        room(base * 2.2 + firstH);
+        if (y > top + 1) y += base * 0.9;
+        doc.setFont("helvetica", "bold"); doc.setFontSize(base * 1.05); doc.setTextColor(0);
+        doc.text(pt(b.name.toUpperCase() + (b.count ? "  x" + b.count : "")), X(), y + base);
+        if (b.note) { const nw = width(b.name.toUpperCase() + (b.count ? "  x" + b.count : "") + "  ", base * 1.05, true); doc.setFont("helvetica", "italic"); doc.setFontSize(base * 0.95); doc.text(pt(b.note), X() + nw, y + base); }
+        y += base * 1.7;
+      }
+      for (const r of b.rows) {
+        if (r.type === "gap") { y += lh * 0.6; continue; }
+        if (r.type === "note") { room(lh); doc.setFont("helvetica", "italic"); doc.setFontSize(base * 0.95); doc.setTextColor(60); doc.text(pt(r.text), X(), y + base); doc.setTextColor(0); y += lh; continue; }
+        if (r.type === "bars") { room(lh * 1.2); doc.setFont("helvetica", "bold"); doc.setFontSize(base); doc.setTextColor(...color); doc.text(pt(barsText(r)), X(), y + base); doc.setTextColor(0); y += lh * 1.3; continue; }
+        const L = rowLayout(r.segs, base);
+        const h = (r.plain ? lh : lh * 2) + base * 0.25;
+        room(h);
+        if (!r.plain) {
+          doc.setFont("helvetica", "bold"); doc.setFontSize(base); doc.setTextColor(...color);
+          for (const c of L.chords) doc.text(pt(c.t), X() + c.x, y + base);
+          doc.setTextColor(0); y += lh;
+        }
+        doc.setFont("helvetica", "normal"); doc.setFontSize(base);
+        for (const w of L.words) if (w.t) doc.text(w.t, X() + w.x, y + base);
+        y += lh + base * 0.25;
+      }
+    }
+    if (footer.length) {
+      doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); doc.setTextColor(60);
+      footer.forEach((t, i) => doc.text(pt(t), W / 2, H - mg - (footer.length - 1 - i) * 10, { align: "center" }));
+    }
+    doc.setProperties({ title: pt(title), creator: "Barline" });
+    return doc.output("blob");
+  }
+
   // ---------- exporting a whole set ----------
   function setFileBase(set) { return slug(set.name || "set"); }
   function printSet(set) {
@@ -3911,10 +4021,38 @@ Time: 4/4
     });
     return zip.generateAsync({ type: "blob", mimeType: "application/zip" });
   }
+  // one PDF per song: into a folder you choose (Chrome, Edge), otherwise a .zip of them
+  async function exportSetPdfs(set) {
+    const list = setSongs(set);
+    const names = {}, fileName = (s, i) => { let n = String(i + 1).padStart(2, "0") + " " + (titleOf(s).replace(/[\\/:*?"<>|]+/g, "").trim() || "Untitled"); if (names[n]) n += " " + (++names[n]); else names[n] = 1; return n + ".pdf"; };
+    const files = list.map((s, i) => ({ s, name: fileName(s, i) }));
+    if (window.showDirectoryPicker) {
+      let dir;
+      try { dir = await window.showDirectoryPicker({ id: "barline-set", mode: "readwrite" }); }
+      catch (e) { if (e && e.name === "AbortError") { toast("Export cancelled"); return; } dir = null; }
+      if (dir) {
+        try {
+          toast("Making " + files.length + " PDFs…", null, null, 20000);
+          const JsPDF = await loadJsPDF();
+          for (const x of files) { const fh = await dir.getFileHandle(x.name, { create: true }), w = await fh.createWritable(); await w.write(songPdf(JsPDF, x.s.text, fmtOf(x.s))); await w.close(); }
+          toast(`Saved ${files.length} PDF${files.length > 1 ? "s" : ""} in “${dir.name}”`, null, null, 5000);
+        } catch (e) { toast("Couldn't save the PDFs: " + (e && e.message ? e.message : e)); }
+        return;
+      }
+    }
+    return saveFile(setFileBase(set) + "-pdfs.zip", "application/zip", "zip", async () => {
+      const JsPDF = await loadJsPDF();
+      if (!window.JSZip) await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js");
+      const zip = new window.JSZip();
+      files.forEach(x => zip.file(x.name, songPdf(JsPDF, x.s.text, fmtOf(x.s))));
+      return zip.generateAsync({ type: "blob", mimeType: "application/zip" });
+    });
+  }
   function exportSet(set, kind) {
     const list = setSongs(set); if (!list.length) { toast("Add songs to the set first"); return; }
     const base = setFileBase(set);
     if (kind === "pdf") return printSet(set);
+    if (kind === "pdfs") return exportSetPdfs(set);
     if (kind === "docx") return saveFile(base + ".docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "docx", () => buildDocx(list.map(s => ({ text: s.text, f: fmtOf(s) })))).catch(e => toast("Couldn't make the Word file: " + (e.message || e)));
     if (kind === "cho") return saveFile(base + "-chordpro.zip", "application/zip", "zip", () => setZip(set, "cho", chordProText));
     if (kind === "txt") return saveFile(base + "-text.zip", "application/zip", "zip", () => setZip(set, "txt", t => t));
