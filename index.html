@@ -344,6 +344,8 @@ body.dragging, body.dragging * { cursor: grabbing !important; user-select: none;
 a.btn { text-decoration: none; color: var(--ink); }
 
 /* ---------- chart from audio ---------- */
+.vh { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; opacity: 0; }
+label.btn { cursor: pointer; }
 .audiodlg { position: fixed; inset: 0; z-index: 35; background: rgba(10,12,16,.45); display: flex; align-items: center; justify-content: center; padding: 16px; }
 .ad-card { width: min(560px, 100%); max-height: calc(100vh - 32px); overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); padding: 16px; display: flex; flex-direction: column; gap: 10px; }
 .ad-card h2 { font-family: var(--f-chord); font-size: 22px; margin: 0; }
@@ -582,8 +584,7 @@ body.text-off .desk { display: none; }
   </details>
   <div class="dfoot">
     <button class="btn primary" id="newSong">+ New song</button>
-    <button class="btn" id="fromAudio" title="Listen to a recording and write out its chords, key and tempo">♫ Chart from audio…</button>
-    <input type="file" id="audioFile" accept="audio/*,.mp3,.m4a,.wav,.aac,.ogg,.flac" hidden>
+    <button class="btn" id="fromAudio" type="button" title="Listen to a recording and write out its chords, key and tempo">♫ Chart from audio…</button>
   </div>
   <input id="filter" type="search" placeholder="Search library" aria-label="Search library">
   <ul class="songs" id="songList"></ul>
@@ -630,7 +631,7 @@ body.text-off .desk { display: none; }
   <div class="ad-card">
     <div class="dhead"><h2 id="adTitle">Chart from audio</h2><button class="btn icon" id="adClose" aria-label="Close">×</button></div>
     <div id="adStep1">
-      <div class="ad-row"><button class="btn" id="adPick" type="button">Choose recording…</button><span class="dnote" id="adFile">No recording chosen</span></div>
+      <div class="ad-row"><label class="btn" id="adPick" for="audioFile">Choose recording…</label><input type="file" id="audioFile" class="vh" accept="audio/*,.mp3,.m4a,.wav,.aac,.ogg,.flac,.aiff,.aif"><span class="dnote" id="adFile">No recording chosen, or drop an audio file here</span></div>
       <label class="lbl" for="adLyrics">Lyrics (optional)</label>
       <textarea id="adLyrics" rows="9" placeholder="Paste the lyrics, one line per sung line. Section names like Verse 1 or Chorus on their own line are kept."></textarea>
       <p class="dnote">With lyrics, you'll tap along as each line starts so Barline knows where the chords fall. Without lyrics you get the chords as bars.</p>
@@ -1018,7 +1019,7 @@ body.text-off .desk { display: none; }
   }
 
   // ---------- charts copied from a web page (HTML on the clipboard) ----------
-  const BUILD = "2026-12-01.1"; // shown in the ⋯ menu so it's clear which version is running
+  const BUILD = "2026-12-01.2"; // shown in the ⋯ menu so it's clear which version is running
   let lastPaste = null; // kept so it can be saved for troubleshooting
   function htmlToChart(html) {
     let doc;
@@ -1460,6 +1461,11 @@ Time: 4/4
   // ---------- DOM ----------
   const $ = id => document.getElementById(id);
   const ta = $("src"), chart = $("chart"), statusEl = $("status");
+  // show unexpected errors instead of failing silently
+  const showErr = msg => { try { const t = $("toast"); t.textContent = "Something went wrong: " + msg + " (please tell Claude)"; t.hidden = false; setTimeout(() => t.hidden = true, 9000); } catch (e) {} };
+  window.addEventListener("error", e => showErr((e.message || "unknown error") + (e.lineno ? " at line " + e.lineno : "")));
+  window.addEventListener("unhandledrejection", e => showErr(e.reason && e.reason.message ? e.reason.message : String(e.reason)));
+  $("fromAudio").addEventListener("click", () => { try { adOpen(); } catch (err) { showErr("Chart from audio: " + (err && err.message ? err.message : err)); } });
   let mod = "";
   const MODS = [["", "Triad"], ["7", "7"], ["maj7", "maj7"], ["sus4", "sus4"], ["sus2", "sus2"], ["add9", "add9"], ["6", "6"], ["9", "9"]];
 
@@ -3254,10 +3260,11 @@ Time: 4/4
     return `Title: ${an.title}\nKey: ${keyName(an.key)}\nTempo: ${an.tempo}\nTime: ${an.timeSig || "4/4"}\n\n> Chords worked out from the recording. Check them by ear.\n\n` + res.join("\n").replace(/\n{3,}/g, "\n\n").trim() + "\n";
   }
   // dialog: choose recording (+ lyrics) → analyse → tap along → chart
-  const ad = { file: null, an: null, taps: [], lines: [], audio: null, url: null };
+  var ad = { file: null, an: null, taps: [], lines: [], audio: null, url: null };
   const adStatus = m => { $("adStatus").textContent = m || ""; };
   function adOpen() {
-    closePanels(); ad.file = null; ad.an = null;
+    try { closePanels(); } catch (e) {}
+    ad.file = null; ad.an = null;
     $("adFile").textContent = "No recording chosen"; $("adGo").disabled = true; adStatus("");
     $("adStep1").hidden = false; $("adStep2").hidden = true; $("audioDlg").hidden = false;
   }
@@ -3289,12 +3296,19 @@ Time: 4/4
     if (ad.audio.paused) { ad.audio.play(); $("adPlay").textContent = "❚❚ Pause"; }
     ad.taps.push(ad.audio.currentTime); adRenderLines();
   }
-  $("fromAudio").addEventListener("click", adOpen);
   $("adClose").addEventListener("click", adClose);
-  $("adPick").addEventListener("click", () => $("audioFile").click());
+  function adSetFile(file) { ad.file = file; ad.an = null; $("adFile").textContent = file.name; $("adGo").disabled = false; adStatus(""); }
   $("audioFile").addEventListener("change", e => {
-    const file = e.target.files[0]; e.target.value = ""; if (!file) return;
-    ad.file = file; ad.an = null; $("adFile").textContent = file.name; $("adGo").disabled = false; adStatus("");
+    const file = e.target.files[0]; e.target.value = ""; if (file) adSetFile(file);
+  });
+  // drop an audio file anywhere on the page (or on the window) to start
+  document.addEventListener("dragover", e => { if (e.dataTransfer && [...e.dataTransfer.types].includes("Files")) e.preventDefault(); });
+  document.addEventListener("drop", e => {
+    const f = e.dataTransfer && [...e.dataTransfer.files].find(x => /^audio\//.test(x.type) || /\.(mp3|m4a|wav|aac|ogg|flac|aiff?)$/i.test(x.name));
+    if (!f) return;
+    e.preventDefault();
+    if ($("audioDlg").hidden) adOpen();
+    adSetFile(f);
   });
   $("adGo").addEventListener("click", async () => {
     if (!ad.file) return;
