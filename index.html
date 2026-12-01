@@ -255,6 +255,7 @@ details.syntax summary { cursor: pointer; color: var(--muted); padding: 4px 0; }
 .songs button { width: 100%; text-align: left; padding: 9px 11px; border-radius: 8px; border: 1px solid transparent; background: none; cursor: pointer; display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 2px 10px; }
 .songs button:hover { background: var(--paper); border-color: var(--line); }
 .songs button[aria-current="true"] { background: var(--paper); border-color: var(--accent); }
+.songs button.peeking, .picklist li.peeking { background: var(--paper); border-color: var(--ink); }
 .songs .t { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .songs .k { font-family: var(--f-chord); font-weight: 600; font-size: 16px; grid-row: span 2; align-self: center; }
 .songs .a { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -380,6 +381,26 @@ label.btn { cursor: pointer; }
 .setlist .btn.icon { width: 28px; height: 28px; font-size: 13px; }
 .setlist .btn.icon:disabled { opacity: .3; cursor: default; }
 select#setAdd { width: 100%; }
+/* chart preview beside the library */
+.peek { position: fixed; top: 12px; bottom: 12px; left: calc(min(340px, 90vw) + 12px); right: 12px; max-width: 760px; z-index: 22; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); display: flex; flex-direction: column; overflow: hidden; }
+.peekhead { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.peekhead .pt { font-weight: 700; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.peekhead select { max-width: 170px; }
+.peekbody { overflow: auto; flex: 1; background: var(--paper); padding: 16px 20px 40px; }
+.peekbody .sheet { pointer-events: none; }
+@media (max-width: 760px) { .peek { left: 8px; right: 8px; top: calc(8px + env(safe-area-inset-top, 0px)); bottom: calc(8px + env(safe-area-inset-bottom, 0px)); z-index: 23; } }
+/* choosing songs for a set */
+.picklist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; overflow: auto; flex: 1; min-height: 120px; }
+.picklist li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px; border: 1px solid transparent; border-radius: 8px; }
+.picklist li.on { border-color: var(--accent); background: var(--paper); }
+.picklist label { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0 8px; align-items: center; padding: 7px 8px; cursor: pointer; min-width: 0; }
+.picklist input { width: 18px; height: 18px; accent-color: var(--accent); grid-row: span 2; }
+.picklist .t { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.picklist .k { font-family: var(--f-chord); font-weight: 600; grid-row: span 2; }
+.picklist .a { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; grid-column: 2; }
+.picklist .num { font-size: 11px; font-weight: 700; color: var(--accent); }
+.picklist .btn.icon { width: 30px; height: 30px; margin-right: 4px; }
+#pickQ { height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--paper); width: 100%; }
 .setsempty { color: var(--muted); font-size: 13px; padding: 8px 2px; }
 
 /* ---------- stage view ---------- */
@@ -548,6 +569,10 @@ body.text-off .desk { display: none; }
 </main>
 
 <div class="scrim" id="scrim" hidden></div>
+<aside class="peek" id="peek" hidden aria-label="Chart preview">
+  <div class="peekhead"><span class="pt" id="peekTitle"></span><span id="peekActs" class="dfoot"></span><button class="btn icon" id="peekClose" aria-label="Close preview">×</button></div>
+  <div class="peekbody"><article class="sheet" id="peekChart"></article></div>
+</aside>
 
 <aside class="drawer left" id="drawer" hidden aria-label="Song library">
   <div class="dhead">
@@ -1046,7 +1071,7 @@ body.text-off .desk { display: none; }
   }
 
   // ---------- charts copied from a web page (HTML on the clipboard) ----------
-  const BUILD = "2026-12-01.7"; // shown in the ⋯ menu so it's clear which version is running
+  const BUILD = "2026-12-01.8"; // shown in the ⋯ menu so it's clear which version is running
   let lastPaste = null; // kept so it can be saved for troubleshooting
   function htmlToChart(html) {
     let doc;
@@ -1741,7 +1766,39 @@ Time: 4/4
     $(id).hidden = false; $("scrim").hidden = false;
     if (id === "drawer" && $("paneSets").hidden) $("filter").focus();
   }
-  function closePanels() { $("drawer").hidden = true; $("fmt").hidden = true; $("scrim").hidden = true; disarm(); }
+  function closePanels() { closePeek(); $("drawer").hidden = true; $("fmt").hidden = true; $("scrim").hidden = true; disarm(); }
+  // ---------- chart preview ----------
+  let peekId = null, peekOnClose = null;
+  function showPeek(id, actsHTML, onAct, onClose) {
+    const s = state.songs.find(x => x.id === id); if (!s) return;
+    peekId = id; peekOnClose = onClose || null;
+    $("peekTitle").textContent = titleOf(s);
+    const f = fmtOf(s), el = $("peekChart");
+    el.innerHTML = chartHTML(s.text, state.nash, f); applyFmt(el, f, 0.85);
+    $("peekActs").innerHTML = actsHTML; $("peekActs").onclick = e => { const b = e.target.closest("[data-pk]"); if (b) onAct(b.dataset.pk, b); };
+    $("peekActs").onchange = e => { const sel = e.target.closest("select"); if (sel) onAct("select", sel); };
+    $("peek").hidden = false; $("peek").querySelector(".peekbody").scrollTop = 0;
+    document.querySelectorAll("#songList [data-id], .picklist li").forEach(b => b.classList.toggle("peeking", b.dataset.id === id));
+  }
+  function closePeek() {
+    if ($("peek").hidden) return;
+    $("peek").hidden = true; peekId = null;
+    document.querySelectorAll(".peeking").forEach(b => b.classList.remove("peeking"));
+    const f = peekOnClose; peekOnClose = null; if (f) f();
+  }
+  function peekLibrary(id) {
+    const sets = state.sets.map(st => `<option value="${st.id}">${esc(st.name || "Untitled set")}</option>`).join("");
+    showPeek(id, `<button class="btn primary" data-pk="open">Open</button><select class="btn" aria-label="Add to a set"><option value="">+ Add to set…</option>${sets}<option value="new">New set…</option></select>`, (act, el) => {
+      if (act === "open") { openSong(id); closePanels(); setTab("write"); return; }
+      if (act !== "select" || !el.value) return;
+      let set = el.value === "new" ? null : setById(el.value);
+      if (!set) { set = { id: uid(), name: "New set", songs: [] }; state.sets.push(set); }
+      el.value = "";
+      if (set.songs.includes(id)) { toast(`Already in “${set.name || "Untitled set"}”`); return; }
+      set.songs.push(id); save(); toast(`Added to “${set.name || "Untitled set"}”`);
+    });
+  }
+  $("peekClose").addEventListener("click", closePeek);
   let armT;
   function disarm() { const b = $("delSong"); b.classList.remove("armed"); b.textContent = "Delete"; clearTimeout(armT); }
   function addSong(text, fmt) {
@@ -2260,7 +2317,7 @@ Time: 4/4
   window.addEventListener("resize", () => { if ($("stage").hidden) return; clearTimeout(fitT); fitT = setTimeout(() => renderStage(), 120); });
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (!$("stage").hidden) renderStage(); });
   document.addEventListener("keydown", e => {
-    if (e.key === "Escape") { if (!$("stage").hidden) closeStage(); else if (!$("scrim").hidden) closePanels(); }
+    if (e.key === "Escape") { if (!$("stage").hidden) closeStage(); else if (!$("peek").hidden) closePeek(); else if (!$("scrim").hidden) closePanels(); }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "p") { /* browser print uses the print stylesheet */ }
   });
   $("textBtn").addEventListener("click", () => { closePop(); setTextMode(!state.showText); save(); if (state.showText) ta.focus(); });
@@ -2271,9 +2328,11 @@ Time: 4/4
   $("closeFmt").addEventListener("click", closePanels);
   $("scrim").addEventListener("click", closePanels);
   $("filter").addEventListener("input", renderList);
+  // tap a song to preview it; Open (or a double-click) opens it
   $("songList").addEventListener("click", e => {
     const b = e.target.closest("[data-id]"); if (!b) return;
-    openSong(b.dataset.id); closePanels(); setTab("write");
+    if (e.detail > 1) { openSong(b.dataset.id); closePanels(); setTab("write"); return; }
+    peekLibrary(b.dataset.id);
   });
   $("newSong").addEventListener("click", () => {
     const s = addSong(NEW_SONG); s.draft = true; openSong(s.id); closePanels(); setTab("write");
@@ -3451,8 +3510,9 @@ Time: 4/4
   }, true);
 
   // ---------- sets ----------
-  let openSetId = null;
+  let openSetId = null, pick = null; // pick: { ids: [] } while choosing songs to add
   function setLibView(v) {
+    pick = null; closePeek();
     $("paneSongs").hidden = v !== "songs"; $("paneSets").hidden = v !== "sets";
     $("libSongs").setAttribute("aria-pressed", v === "songs"); $("libSets").setAttribute("aria-pressed", v === "sets");
     if (v === "sets") renderSets(); else renderList();
@@ -3469,6 +3529,7 @@ Time: 4/4
       return;
     }
     const list = setSongs(set);
+    if (pick) { renderPicker(set); return; }
     const options = state.songs.filter(s => !s.draft).sort((a, b) => titleOf(a).localeCompare(titleOf(b))).map(s => `<option value="${s.id}">${esc(titleOf(s))}</option>`).join("");
     pane.innerHTML = `
       <button class="btn" data-act="back">‹ All sets</button>
@@ -3476,11 +3537,45 @@ Time: 4/4
       <button class="btn primary" data-act="play" ${list.length ? "" : "disabled"}>▶ Play in stage view</button>
       ${list.length ? `<ol class="setlist" id="setlist">${list.map((s, i) => { const k = songKey(parseSong(s.text)); return `<li data-id="${s.id}"><span class="grip" title="Drag to reorder" aria-label="Drag to reorder">⠿</span><span class="n">${i + 1}</span><span class="sk">${k ? nameHTML(keyName(k).replace(/m$/, "")) + (k.minor ? "m" : "") : "–"}</span><button class="st" data-open="${s.id}" title="Open in editor">${esc(titleOf(s))}</button><button class="btn icon" data-act="remove" data-i="${i}" aria-label="Remove from set">×</button></li>`; }).join("")}</ol>`
         : `<p class="setsempty">Add songs to this set below.</p>`}
-      <select class="btn" id="setAdd" aria-label="Add a song to this set"><option value="">+ Add a song…</option>${options}</select>
+      <button class="btn" data-act="pick">+ Add songs…</button>
       <div class="dfoot">
         <button class="btn" data-act="addcur">+ Add current song</button>
         <button class="btn danger" data-act="delset">Delete set</button>
       </div>`;
+  }
+  function renderPicker(set) {
+    const pane = $("paneSets");
+    pane.innerHTML = `
+      <button class="btn" data-act="pickcancel">‹ ${esc(set.name || "Untitled set")}</button>
+      <input id="pickQ" type="search" placeholder="Search library" aria-label="Search songs to add">
+      <p class="dnote">Tick the songs to add, in the order you want them. Tap 👁 to preview a chart.</p>
+      <ul class="picklist" id="pickList"></ul>
+      <div class="dfoot"><button class="btn primary" data-act="pickadd" id="pickAdd" disabled>Add songs</button><button class="btn" data-act="pickcancel">Cancel</button></div>`;
+    renderPickList();
+    $("pickQ").focus();
+  }
+  function renderPickList() {
+    const set = setById(openSetId); if (!set || !pick) return;
+    const q = ($("pickQ") ? $("pickQ").value : "").trim().toLowerCase();
+    const songs = state.songs.filter(s => !s.draft && (!q || s.text.toLowerCase().includes(q))).sort((a, b) => titleOf(a).localeCompare(titleOf(b)));
+    $("pickList").innerHTML = songs.map(s => {
+      const song = parseSong(s.text), k = songKey(song), n = pick.ids.indexOf(s.id) + 1, inSet = set.songs.includes(s.id);
+      return `<li data-id="${s.id}" class="${n ? "on" : ""}${s.id === peekId ? " peeking" : ""}"><label><input type="checkbox" data-pick="${s.id}" ${n ? "checked" : ""}><span class="t">${esc(song.meta.title || "Untitled")}</span><span class="k">${n ? `<span class="num">#${n}</span> ` : ""}${k ? esc(keyName(k)) : ""}</span><span class="a">${esc(song.meta.artist || "—")}${inSet ? " · already in set" : ""}</span></label><button class="btn icon" data-peek="${s.id}" title="Preview" aria-label="Preview ${esc(song.meta.title || "Untitled")}">👁</button></li>`;
+    }).join("") || '<li class="dnote">No songs match.</li>';
+    const b = $("pickAdd"); b.disabled = !pick.ids.length; b.textContent = pick.ids.length ? `Add ${pick.ids.length} song${pick.ids.length > 1 ? "s" : ""}` : "Add songs";
+  }
+  function togglePick(id, on) {
+    const i = pick.ids.indexOf(id);
+    if (on === undefined) on = i < 0;
+    if (on && i < 0) pick.ids.push(id); else if (!on && i >= 0) pick.ids.splice(i, 1);
+    renderPickList();
+  }
+  function peekPick(id) {
+    const on = pick.ids.includes(id);
+    showPeek(id, `<button class="btn ${on ? "" : "primary"}" data-pk="toggle">${on ? "✓ Selected" : "Select"}</button>`, act => {
+      if (act !== "toggle" || !pick) return;
+      togglePick(id); peekPick(id);
+    });
   }
   function setChanged() { save(); renderSets(); }
   $("libSongs").addEventListener("click", () => setLibView("songs"));
@@ -3490,13 +3585,22 @@ Time: 4/4
     const b = e.target.closest("button"); if (!b) return;
     if (b.dataset.set) { openSetId = b.dataset.set; renderSets(); return; }
     if (b.dataset.open) { openSong(b.dataset.open); closePanels(); setTab("write"); return; }
+    if (b.dataset.peek) { peekPick(b.dataset.peek); return; }
     const set = setById(openSetId), act = b.dataset.act, i = +b.dataset.i;
+    if (act === "pick") { pick = { ids: [] }; renderSets(); return; }
+    if (act === "pickcancel") { pick = null; closePeek(); renderSets(); return; }
+    if (act === "pickadd" && set && pick) {
+      const add = pick.ids.filter(id => !set.songs.includes(id)), dup = pick.ids.length - add.length;
+      set.songs = setSongs(set).map(s => s.id).concat(add); pick = null; closePeek(); setChanged();
+      toast(`Added ${add.length} song${add.length === 1 ? "" : "s"}` + (dup ? ` (${dup} already in the set)` : ""));
+      return;
+    }
     if (act === "newset") {
       const st = { id: uid(), name: "New set", songs: [] };
       state.sets.push(st); openSetId = st.id; setChanged();
       $("setName").focus(); $("setName").select(); return;
     }
-    if (act === "back") { openSetId = null; renderSets(); return; }
+    if (act === "back") { openSetId = null; pick = null; renderSets(); return; }
     if (!set) return;
     const ids = setSongs(set).map(s => s.id);
     if (act === "play") { closePanels(); openStage({ id: set.id }); return; }
@@ -3541,11 +3645,13 @@ Time: 4/4
   window.addEventListener("pointerup", e => { if (lift && e.pointerId === lift.id) dropLift(); });
   window.addEventListener("pointercancel", () => dropLift());
   $("paneSets").addEventListener("change", e => {
+    if (e.target.dataset.pick) { togglePick(e.target.dataset.pick, e.target.checked); if (peekId === e.target.dataset.pick) peekPick(peekId); return; }
     if (e.target.id !== "setAdd" || !e.target.value) return;
     const set = setById(openSetId); if (!set) return;
     set.songs = setSongs(set).map(s => s.id).concat(e.target.value); setChanged();
   });
   $("paneSets").addEventListener("input", e => {
+    if (e.target.id === "pickQ") { renderPickList(); return; }
     if (e.target.id !== "setName") return;
     const set = setById(openSetId); if (set) { set.name = e.target.value; save(); }
   });
