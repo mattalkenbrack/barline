@@ -381,6 +381,19 @@ label.btn { cursor: pointer; }
 .setlist .btn.icon { width: 28px; height: 28px; font-size: 13px; }
 .setlist .btn.icon:disabled { opacity: .3; cursor: default; }
 select#setAdd { width: 100%; }
+/* moving through a set in the editor */
+.setnav { max-width: 860px; margin: 0 auto 12px; display: flex; align-items: center; gap: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 5px; }
+.setnav .sninfo { flex: 1; min-width: 0; background: none; border: 0; cursor: pointer; text-align: center; font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 4px; border-radius: 6px; }
+.setnav .sninfo:hover { background: var(--paper); }
+.setnav .sninfo b { color: var(--ink); }
+.setnav .btn.icon { width: 34px; height: 32px; font-size: 18px; }
+.setnav .btn.icon:disabled { opacity: .35; cursor: default; }
+.setnav .snx { font-size: 13px; }
+.setlist li.here { border-color: var(--accent); }
+.setexport { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.setexport .dnote { width: 100%; }
+.setexport .btn { padding: 0 9px; height: 30px; font-size: 13px; }
+.printset { display: none; }
 /* chart preview beside the library */
 .peek { position: fixed; top: 12px; bottom: 12px; left: calc(min(340px, 90vw) + 12px); right: 12px; max-width: 760px; z-index: 22; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); display: flex; flex-direction: column; overflow: hidden; }
 .peekhead { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
@@ -453,7 +466,11 @@ body.text-off .desk { display: none; }
     --red: #b8322a; --mark: #ffe8a3; --mark-ink: #000; --tag: #eceef2; color-scheme: light;
   }
   html, body { height: auto; overflow: visible; background: #fff; padding: 0; display: block; }
-  .top, .desk, .drawer, .scrim, .stage, .toast { display: none !important; }
+  .top, .desk, .drawer, .scrim, .stage, .toast, .setnav, .peek { display: none !important; }
+  body.printing-set .work { display: none !important; }
+  body.printing-set .printset { display: block; }
+  .printset .sheet { break-after: page; }
+  .printset .sheet:last-child { break-after: auto; }
   .work { display: block; }
   .stagearea { display: block !important; padding: 0; overflow: visible; }
   .sheet { box-shadow: none; max-width: none; padding: 0; margin: 0; border-radius: 0; }
@@ -564,11 +581,18 @@ body.text-off .desk { display: none; }
     </div>
   </section>
   <section class="stagearea" aria-label="Chart preview">
+    <nav class="setnav" id="setNav" hidden aria-label="Songs in this set">
+      <button class="btn icon" id="snPrev" aria-label="Previous song in set">‹</button>
+      <button class="sninfo" id="snInfo" title="Show this set"></button>
+      <button class="btn icon" id="snNext" aria-label="Next song in set">›</button>
+      <button class="btn icon snx" id="snClose" aria-label="Leave set" title="Leave set">×</button>
+    </nav>
     <article class="sheet" id="chart"></article>
   </section>
 </main>
 
 <div class="scrim" id="scrim" hidden></div>
+<div class="printset" id="printSet" aria-hidden="true"></div>
 <aside class="peek" id="peek" hidden aria-label="Chart preview">
   <div class="peekhead"><span class="pt" id="peekTitle"></span><span id="peekActs" class="dfoot"></span><button class="btn icon" id="peekClose" aria-label="Close preview">×</button></div>
   <div class="peekbody"><article class="sheet" id="peekChart"></article></div>
@@ -1071,7 +1095,7 @@ body.text-off .desk { display: none; }
   }
 
   // ---------- charts copied from a web page (HTML on the clipboard) ----------
-  const BUILD = "2026-12-01.8"; // shown in the ⋯ menu so it's clear which version is running
+  const BUILD = "2026-12-01.9"; // shown in the ⋯ menu so it's clear which version is running
   let lastPaste = null; // kept so it can be saved for troubleshooting
   function htmlToChart(html) {
     let doc;
@@ -1567,7 +1591,7 @@ Time: 4/4
     // always open on a blank song; it joins the library once something is written in it
     const blank = { id: uid(), text: "", updated: Date.now(), draft: true, fmt: { ...DEFAULT_FMT, ...(state.defaultFmt || {}) } };
     state.songs.push(blank);
-    state.current = blank.id;
+    state.current = blank.id; state.setNavId = null;
     if (!state.sheetStyleV1) { // switch everyone to the lead sheet look once
       state.songs.forEach(s => s.fmt = { ...DEFAULT_FMT, ...(s.fmt || {}), ...SHEET_PRESET });
       state.defaultFmt = { ...DEFAULT_FMT, ...(state.defaultFmt || {}), ...SHEET_PRESET };
@@ -1747,7 +1771,26 @@ Time: 4/4
     state.current = id;
     undoStack.length = 0; redoStack.length = 0; closePop();
     ta.value = cur().text;
-    render(); renderFmt(); save();
+    render(); renderFmt(); renderSetNav(); save();
+  }
+  // the set bar: ‹ › move through the set a song came from
+  function renderSetNav() {
+    const set = state.setNavId && state.sets.find(x => x.id === state.setNavId);
+    const list = set ? set.songs.map(id => state.songs.find(s => s.id === id)).filter(Boolean) : [];
+    const i = list.findIndex(s => s.id === state.current);
+    if (!set || i < 0) { if (state.setNavId && (!set || state.songs.some(s => s.id === state.current && !s.draft))) state.setNavId = null; $("setNav").hidden = true; return; }
+    $("setNav").hidden = false;
+    const name = s => parseSong(s.text).meta.title || "Untitled";
+    $("snInfo").innerHTML = `${esc(set.name || "Untitled set")} · <b>${i + 1} / ${list.length}</b>` + (list[i + 1] ? ` · Next: ${esc(name(list[i + 1]))}` : " · Last song");
+    $("snPrev").disabled = i === 0; $("snNext").disabled = i >= list.length - 1;
+    $("snPrev").title = list[i - 1] ? "Previous: " + name(list[i - 1]) : "";
+    $("snNext").title = list[i + 1] ? "Next: " + name(list[i + 1]) : "";
+  }
+  function stepSetNav(d) {
+    const set = state.setNavId && state.sets.find(x => x.id === state.setNavId); if (!set) return;
+    const ids = set.songs.filter(id => state.songs.some(s => s.id === id)), i = ids.indexOf(state.current);
+    if (i < 0 || !ids[i + d]) return;
+    openSong(ids[i + d]);
   }
 
   // ---------- library ----------
@@ -2285,7 +2328,19 @@ Time: 4/4
   });
   $("numsBtn").addEventListener("click", () => { setNash(!state.nash); toast(state.nash ? "Showing Nashville numbers" : "Showing chord names"); });
   $("printBtn").addEventListener("click", () => window.print());
-  $("stageBtn").addEventListener("click", () => openStage());
+  $("stageBtn").addEventListener("click", () => {
+    const set = state.setNavId && setById(state.setNavId), i = set ? set.songs.filter(id => state.songs.some(s => s.id === id)).indexOf(state.current) : -1;
+    openStage(i >= 0 ? { id: set.id, i } : undefined);
+  });
+  $("snPrev").addEventListener("click", () => stepSetNav(-1));
+  $("snNext").addEventListener("click", () => stepSetNav(1));
+  $("snClose").addEventListener("click", () => { state.setNavId = null; renderSetNav(); save(); });
+  $("snInfo").addEventListener("click", () => { openSetId = state.setNavId; pick = null; openPanel("drawer"); setLibView("sets"); });
+  // Alt+[ / Alt+] move through the set
+  document.addEventListener("keydown", e => {
+    if (!state.setNavId || $("setNav").hidden || !e.altKey || !$("stage").hidden || e.target.closest("input, textarea, select")) return;
+    if (e.code === "BracketLeft" || e.code === "BracketRight") { e.preventDefault(); stepSetNav(e.code === "BracketLeft" ? -1 : 1); }
+  });
   $("stPrev").addEventListener("click", () => stageGo(-1));
   $("stNext").addEventListener("click", () => stageGo(1));
   let swipe = null;
@@ -3535,9 +3590,10 @@ Time: 4/4
       <button class="btn" data-act="back">‹ All sets</button>
       <input id="setName" value="${esc(set.name)}" aria-label="Set name" placeholder="Set name">
       <button class="btn primary" data-act="play" ${list.length ? "" : "disabled"}>▶ Play in stage view</button>
-      ${list.length ? `<ol class="setlist" id="setlist">${list.map((s, i) => { const k = songKey(parseSong(s.text)); return `<li data-id="${s.id}"><span class="grip" title="Drag to reorder" aria-label="Drag to reorder">⠿</span><span class="n">${i + 1}</span><span class="sk">${k ? nameHTML(keyName(k).replace(/m$/, "")) + (k.minor ? "m" : "") : "–"}</span><button class="st" data-open="${s.id}" title="Open in editor">${esc(titleOf(s))}</button><button class="btn icon" data-act="remove" data-i="${i}" aria-label="Remove from set">×</button></li>`; }).join("")}</ol>`
+      ${list.length ? `<ol class="setlist" id="setlist">${list.map((s, i) => { const k = songKey(parseSong(s.text)); return `<li data-id="${s.id}" class="${state.setNavId === set.id && s.id === state.current ? "here" : ""}"><span class="grip" title="Drag to reorder" aria-label="Drag to reorder">⠿</span><span class="n">${i + 1}</span><span class="sk">${k ? nameHTML(keyName(k).replace(/m$/, "")) + (k.minor ? "m" : "") : "–"}</span><button class="st" data-open="${s.id}" title="Open in editor">${esc(titleOf(s))}</button><button class="btn icon" data-act="remove" data-i="${i}" aria-label="Remove from set">×</button></li>`; }).join("")}</ol>`
         : `<p class="setsempty">Add songs to this set below.</p>`}
       <button class="btn" data-act="pick">+ Add songs…</button>
+      ${list.length ? `<div class="setexport"><span class="dnote">Export the whole set</span><button class="btn" data-exp="pdf" title="Print every chart, or choose Save as PDF in the print dialog">Print / PDF</button><button class="btn" data-exp="docx" title="One Word file, each song on a new page">Word</button><button class="btn" data-exp="cho" title="A .zip of ChordPro files">ChordPro</button><button class="btn" data-exp="txt" title="A .zip of text files">Text</button></div>` : ""}
       <div class="dfoot">
         <button class="btn" data-act="addcur">+ Add current song</button>
         <button class="btn danger" data-act="delset">Delete set</button>
@@ -3577,14 +3633,15 @@ Time: 4/4
       togglePick(id); peekPick(id);
     });
   }
-  function setChanged() { save(); renderSets(); }
+  function setChanged() { save(); renderSets(); renderSetNav(); }
   $("libSongs").addEventListener("click", () => setLibView("songs"));
   $("libSets").addEventListener("click", () => setLibView("sets"));
   let setArmT;
   $("paneSets").addEventListener("click", e => {
     const b = e.target.closest("button"); if (!b) return;
     if (b.dataset.set) { openSetId = b.dataset.set; renderSets(); return; }
-    if (b.dataset.open) { openSong(b.dataset.open); closePanels(); setTab("write"); return; }
+    if (b.dataset.open) { state.setNavId = openSetId; openSong(b.dataset.open); closePanels(); setTab("write"); return; }
+    if (b.dataset.exp) { const st = setById(openSetId); if (st) { if (b.dataset.exp === "pdf") closePanels(); exportSet(st, b.dataset.exp); } return; }
     if (b.dataset.peek) { peekPick(b.dataset.peek); return; }
     const set = setById(openSetId), act = b.dataset.act, i = +b.dataset.i;
     if (act === "pick") { pick = { ids: [] }; renderSets(); return; }
@@ -3730,8 +3787,16 @@ Time: 4/4
   async function downloadDocx() {
     return saveFile(fileBase() + ".docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "docx", buildDocx);
   }
-  async function buildDocx() {
-    const song = parseSong(ta.value), key = songKey(song), M = song.meta, f = fmtOf(cur());
+  // one Word file; several songs each start on a new page with their own layout
+  async function buildDocx(songs) {
+    songs = songs || [{ text: ta.value, f: fmtOf(cur()) }];
+    const parts = songs.map(x => docxSong(x.text, x.f));
+    const body = parts.map((x, i) => i < parts.length - 1 ? x.paras + `<w:p><w:pPr>${x.sect}</w:pPr></w:p>` : x.paras + x.sect).join("");
+    const doc = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`;
+    return docxZip(doc);
+  }
+  function docxSong(text, f) {
+    const song = parseSong(text), key = songKey(song), M = song.meta;
     const real = v => v && !/ here$/i.test(v) ? v : "";
     const P = [];
     // size the fixed-width chord/lyric text so the longest line fits the column (wrapping would break alignment)
@@ -3784,7 +3849,9 @@ Time: 4/4
     foot.forEach((x, i) => para(x, { center: true, before: i ? 0 : 360 }));
     const cols = colsN === 2 ? '<w:cols w:num="2" w:space="560"/>' : '<w:cols w:space="560"/>';
     const page = f.paper === "a4" ? '<w:pgSz w:w="11906" w:h="16838"/>' : '<w:pgSz w:w="12240" w:h="15840"/>';
-    const doc = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${P.join("")}<w:sectPr>${page}<w:pgMar w:top="792" w:right="792" w:bottom="792" w:left="792" w:header="432" w:footer="432" w:gutter="0"/>${cols}</w:sectPr></w:body></w:document>`;
+    return { paras: P.join(""), sect: `<w:sectPr><w:type w:val="nextPage"/>${page}<w:pgMar w:top="792" w:right="792" w:bottom="792" w:left="792" w:header="432" w:footer="432" w:gutter="0"/>${cols}</w:sectPr>` };
+  }
+  async function docxZip(doc) {
     if (!window.JSZip) await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js");
     const zip = new window.JSZip();
     zip.file("[Content_Types].xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>');
@@ -3792,8 +3859,8 @@ Time: 4/4
     zip.file("word/document.xml", doc);
     return zip.generateAsync({ type: "blob", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" });
   }
-  function chordProText() {
-    const lines = ta.value.split("\n"), out = [], map = { title: "title", artist: "artist", key: "key", tempo: "tempo", time: "time", capo: "capo", ccli: "ccli", copyright: "copyright" };
+  function chordProText(text) {
+    const lines = (text == null ? ta.value : text).split("\n"), out = [], map = { title: "title", artist: "artist", key: "key", tempo: "tempo", time: "time", capo: "capo", ccli: "ccli", copyright: "copyright" };
     let open = null;
     const close = () => { if (open) { out.push(`{end_of_${open}}`); open = null; } };
     for (const raw of lines) {
@@ -3816,6 +3883,42 @@ Time: 4/4
   }
   $("docxBtn").addEventListener("click", () => downloadDocx().catch(e => toast("Couldn't make the Word file: " + (e.message || e))));
   $("choBtn").addEventListener("click", () => saveFile(fileBase() + ".cho", "text/plain", "cho", async () => new Blob([chordProText()], { type: "text/plain" })));
+
+  // ---------- exporting a whole set ----------
+  function setFileBase(set) { return slug(set.name || "set"); }
+  function printSet(set) {
+    const list = setSongs(set); if (!list.length) return;
+    const box = $("printSet");
+    box.innerHTML = list.map(() => '<article class="sheet"></article>').join("");
+    [...box.children].forEach((el, i) => { const f = fmtOf(list[i]); el.innerHTML = chartHTML(list[i].text, state.nash, f); applyFmt(el, f); });
+    const f0 = fmtOf(list[0]);
+    $("pageStyle").textContent = `@page { size: ${f0.paper === "a4" ? "A4" : "letter"}; margin: ${f0.paper === "a4" ? "14mm" : "0.55in"}; }`;
+    const title = document.title; document.title = set.name || "Set";
+    document.body.classList.add("printing-set");
+    let done = false;
+    const end = () => { if (done) return; done = true; document.body.classList.remove("printing-set"); box.innerHTML = ""; document.title = title; render(); };
+    window.addEventListener("afterprint", end, { once: true });
+    window.print();
+    setTimeout(end, 500); // browsers that don't fire afterprint
+  }
+  async function setZip(set, ext, toText) {
+    if (!window.JSZip) await loadScript("https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js");
+    const zip = new window.JSZip(), used = {};
+    setSongs(set).forEach((s, i) => {
+      let base = String(i + 1).padStart(2, "0") + " " + (titleOf(s).replace(/[\\/:*?"<>|]+/g, "").trim() || "Untitled");
+      if (used[base]) base += " " + (++used[base]); else used[base] = 1;
+      zip.file(base + "." + ext, toText(s.text));
+    });
+    return zip.generateAsync({ type: "blob", mimeType: "application/zip" });
+  }
+  function exportSet(set, kind) {
+    const list = setSongs(set); if (!list.length) { toast("Add songs to the set first"); return; }
+    const base = setFileBase(set);
+    if (kind === "pdf") return printSet(set);
+    if (kind === "docx") return saveFile(base + ".docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "docx", () => buildDocx(list.map(s => ({ text: s.text, f: fmtOf(s) })))).catch(e => toast("Couldn't make the Word file: " + (e.message || e)));
+    if (kind === "cho") return saveFile(base + "-chordpro.zip", "application/zip", "zip", () => setZip(set, "cho", chordProText));
+    if (kind === "txt") return saveFile(base + "-text.zip", "application/zip", "zip", () => setZip(set, "txt", t => t));
+  }
 
   // ---------- theme ----------
   const THEMES = { auto: "Theme: Auto", light: "Theme: Light", dark: "Theme: Dark" };
@@ -3842,6 +3945,7 @@ Time: 4/4
   ta.value = cur().text;
   setTextMode(!!state.showText);
   render();
+  renderSetNav();
   restoreFolder();
   statusEl.textContent = storageOk ? "Saved" : "Not saved";
 })();
