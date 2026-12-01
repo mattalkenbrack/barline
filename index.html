@@ -999,8 +999,9 @@ body.text-off .desk { display: none; }
         out.push(`[${full}${m[2] ? " " + m[2] : ""}]`); headers++; continue;
       }
       if ((m = t.match(SECTION_RE)) && !/^\[[^\]]+\]$/.test(t)) {
-        let name = m[1].replace(/\s+/g, " ").replace(/^(pre|post)[\s-]?chorus/i, (x, a) => a + "-Chorus").replace(/^prechorus/i, "Pre-Chorus").replace(/^./, c => c.toUpperCase());
+        let name = m[1].replace(/\s+/g, " ");
         if (!/[a-z]/.test(name)) name = titleCase(name);
+        name = name.replace(/^(pre|post)[\s-]?chorus/i, (x, a) => a.charAt(0).toUpperCase() + a.slice(1).toLowerCase() + "-Chorus").replace(/^prechorus/i, "Pre-Chorus").replace(/^./, c => c.toUpperCase());
         out.push(`[${name}]` + (m[2] ? " x" + m[2].replace(/\D+/g, "") : "")); headers++; continue;
       }
       if ((m = t.match(SECTION_LEAD_RE)) && chordTokens(m[2])) {
@@ -1045,7 +1046,7 @@ body.text-off .desk { display: none; }
   }
 
   // ---------- charts copied from a web page (HTML on the clipboard) ----------
-  const BUILD = "2026-12-01.5"; // shown in the ⋯ menu so it's clear which version is running
+  const BUILD = "2026-12-01.6"; // shown in the ⋯ menu so it's clear which version is running
   let lastPaste = null; // kept so it can be saved for troubleshooting
   function htmlToChart(html) {
     let doc;
@@ -1166,14 +1167,24 @@ body.text-off .desk { display: none; }
       const nextPlain = next != null ? sp(next).trim() : "";
       if (chords && nextPlain && !chordTokens(nextPlain) && !SECTION_RE.test(nextPlain) && !nextPlain.includes("|")) {
         const toks = [...l.matchAll(/[^.\s]+/g)].filter(m => parseChord(m[0]) || NC_RE.test(m[0]));
-        // spacing lost ("G. C2" over a long line): spread the chords across the words
-        if (toks.length >= 2 && !/\.{2,}|\s{2,}/.test(l.trim()) && W(next) > W(l) * 2) {
+        // spacing lost (only single dots between chords, like "G. C2"): the positions aren't in the text
+        if (toks.length >= 2 && !/\.{2,}|\s{2,}/.test(l.trim())) {
           spreadUsed = true;
-          const words = [...next.matchAll(/[^.\s]+/g)].map(m => m.index);
-          const startsAtZero = toks[0].index === 0;
-          const placed = toks.map((m, k) => ({ at: k === 0 && startsAtZero ? 0 : words[Math.min(words.length - 1, Math.round(k * words.length / toks.length))], t: m[0] }));
+          // long runs of dots in the lyric are where it was stretched to fit a chord: use them as anchors
+          let runs = [...next.matchAll(/\.{3,}/g)];
+          if (runs.length + 1 > toks.length && toks.length >= 2) runs = runs.slice().sort((p, q) => q[0].length - p[0].length).slice(0, toks.length - 1).sort((p, q) => p.index - q.index);
+          let ats;
+          if (runs.length && runs.length + 1 === toks.length) {
+            // start of each stretch, skipping a bare "-" syllable mark
+            ats = [0, ...runs.map(m => { let at = m.index + m[0].length; const rest = next.slice(at); const mm = rest.match(/^[-–—][.\s]*/); return mm ? at + mm[0].length : at; })];
+          }
+          else {
+            const words = [...next.matchAll(/[^.\s]+/g)].filter(m => !/^[-–—]+$/.test(m[0])).map(m => m.index);
+            ats = toks.map((m, k) => (k === 0 ? 0 : words[Math.min(words.length - 1, Math.round(k * words.length / toks.length))]));
+          }
           let s3 = next;
-          for (const { at, t } of placed.slice().reverse()) s3 = s3.slice(0, at) + "\u0001" + t + "\u0002" + s3.slice(at);
+          const placed = toks.map((m, k) => ({ at: ats[k], t: m[0] }));
+          for (let k = placed.length - 1; k >= 0; k--) s3 = s3.slice(0, placed[k].at) + "\u0001" + placed[k].t + "\u0002" + s3.slice(placed[k].at);
           out.push(tidyLyric(sp(s3).replace(/\u0001/g, "[").replace(/\u0002/g, "]")));
           i++; continue;
         }
