@@ -953,6 +953,18 @@ body.text-off .desk { display: none; }
   const SECTION_RE = new RegExp(`^\\[?\\s*((?:${SECTION_WORDS})(?:\\s*\\d+[a-z]?)?)\\s*\\]?\\s*:?\\s*(?:[(\\[]?\\s*(x\\s*\\d+|\\d+\\s*x)\\s*[)\\]]?)?\\s*\\.?\\s*$`, "i");
   const SECTION_LEAD_RE = new RegExp(`^\\[?\\s*((?:${SECTION_WORDS})(?:\\s*\\d+[a-z]?)?)\\s*\\]?\\s*:\\s*(.+)$`, "i");
   const cleanTok = t => t.replace(/^\(+|\)+$/g, "").replace(/\*+$/, "");
+  // chords run together by OCR ("ADE", "AE") → separate chords; null when the token isn't a run of chords
+  function splitChordRun(t) {
+    if (t.length < 2 || t.length > 14 || !/^[A-G]/.test(t) || parseChord(t)) return null;
+    const out = []; let rest = t;
+    while (rest) {
+      let found = null;
+      for (let L = Math.min(rest.length, 7); L >= 1; L--) { const pre = rest.slice(0, L); if (parseChord(pre) && (L === rest.length || /^[A-G]/.test(rest.slice(L)))) { found = pre; break; } }
+      if (!found) return null;
+      out.push(found); rest = rest.slice(found.length);
+    }
+    return out.length >= 2 ? out : null;
+  }
   function chordTokens(line) {
     // returns [{col, chord}] when every token on the line is chord-like, else null
     if (!line.trim() || line.includes("|") || /\[[^\]]*\]/.test(line)) return null;
@@ -962,6 +974,7 @@ body.text-off .desk { display: none; }
     for (const m of toks) {
       const c = cleanTok(m[0]);
       if (parseChord(c) || NC_RE.test(c)) { real++; out.push({ col: m.index, chord: c }); }
+      else if (splitChordRun(c)) { let o = 0; for (const x of splitChordRun(c)) { real++; out.push({ col: m.index + o, chord: x }); o += x.length; } }
       else if (/^(x\d+|-+|\/|%)$/i.test(c)) continue;
       else return null;
     }
@@ -998,6 +1011,19 @@ body.text-off .desk { display: none; }
       const next = lines[i + 1];
       const nextIsLyric = next != null && next.trim() && !chordTokens(next) && !SECTION_RE.test(next.trim())
         && !META_RE.test(next.trim()) && !/\[[^\]]+\]/.test(next) && !next.includes("|");
+      if (chords && nextIsLyric && chords.length >= 2) {
+        // spacing lost (single spaces between chords over a much longer line): spread the chords across the words
+        const tight = chords.every((c, k) => k === 0 || c.col - (chords[k - 1].col + chords[k - 1].chord.length) <= 1);
+        const lyrT = next.trim(), chordSpan = chords[chords.length - 1].col + chords[chords.length - 1].chord.length - chords[0].col;
+        if (tight && lyrT.length >= chordSpan * 2 && lyrT.split(/\s+/).length >= chords.length) {
+          spreadUsed = true;
+          const words = [...lyrT.matchAll(/\S+/g)].map(m => m.index);
+          let lyr = lyrT;
+          const placed = chords.map((c, k) => ({ at: k === 0 ? 0 : words[Math.min(words.length - 1, Math.round(k * words.length / chords.length))], chord: c.chord }));
+          for (const c of placed.slice().reverse()) lyr = lyr.slice(0, c.at) + "[" + c.chord + "]" + lyr.slice(c.at);
+          out.push(tidy(lyr)); merged++; i++; continue;
+        }
+      }
       if (chords && nextIsLyric) {
         let lyr = next.replace(/\s+$/, "");
         for (let j = chords.length - 1; j >= 0; j--) {
@@ -1019,7 +1045,7 @@ body.text-off .desk { display: none; }
   }
 
   // ---------- charts copied from a web page (HTML on the clipboard) ----------
-  const BUILD = "2026-12-01.4"; // shown in the ⋯ menu so it's clear which version is running
+  const BUILD = "2026-12-01.5"; // shown in the ⋯ menu so it's clear which version is running
   let lastPaste = null; // kept so it can be saved for troubleshooting
   function htmlToChart(html) {
     let doc;
@@ -1197,8 +1223,17 @@ body.text-off .desk { display: none; }
   }
 
   // Footers, page numbers and arrangement lines found anywhere in pasted or imported text
+  // OCR'd copies (e.g. macOS Live Text) swap in lookalike characters: Cyrillic letters, 0 for O
+  const LOOKALIKE = { "А": "A", "а": "a", "В": "B", "Е": "E", "е": "e", "К": "K", "М": "M", "Н": "H", "О": "O", "о": "o", "Р": "P", "р": "p", "С": "C", "с": "c", "Т": "T", "у": "y", "Х": "X", "х": "x", "І": "I", "і": "i", "ј": "j", "ѕ": "s" };
+  function fixLookalikes(text) {
+    return text.split("\n").map(l => {
+      l = l.replace(/[А-яІіЈјЅѕ]/g, ch => (LOOKALIKE[ch] && /[A-Za-z]/.test(l) ? LOOKALIKE[ch] : ch));
+      if (/[a-z]{2}/.test(l) && !chordTokens(l)) l = l.replace(/(^|\s)0(?=[\s,.!?;:]|$)/g, "$1O"); // "0 holy night"
+      return l;
+    }).join("\n");
+  }
   function cleanChartText(text, fileName) {
-    text = numbersToChords(text.replace(/\r\n?/g, "\n"), fileName);
+    text = numbersToChords(fixLookalikes(text.replace(/\r\n?/g, "\n")), fileName);
     // Ultimate Guitar markup: [ch]G[/ch], [tab]…[/tab]
     text = text.replace(/\[ch\]([^\[]*?)\[\/ch\]/gi, "$1").replace(/\[\/?tab\]/gi, "");
     const lines = text.replace(/\r\n?/g, "\n").split("\n"), meta = [];
@@ -1207,7 +1242,7 @@ body.text-off .desk { display: none; }
     let copyright = null;
     for (let i = 0; i < lines.length; i++) {
       const t = lines[i].trim(); let m;
-      if (/^\d{1,3}$/.test(t)) continue; // page number
+      if (/^\d{1,3}$/.test(t) || /^page \d+\s*((of|\/)\s*\d+)?$/i.test(t)) continue; // page number
       if ((m = t.match(/^CCLI Song\s*#?\s*(\d+)/i))) {
         meta.push("CCLI: " + m[1]);
         const lic = t.match(/Licen[cs]e\s*#?\s*(\d+)/i); if (lic) meta.push("License: " + lic[1]);
@@ -1824,10 +1859,11 @@ Time: 4/4
     spreadUsed = false;
     if (raw && !/\[[^\]]*\]\S/.test(raw)) { const und = undotChart(raw); if (und) raw = und; }
     if (raw) raw = cleanChartText(raw);
-    if (spreadUsed) setTimeout(() => toast("This copy didn't include chord positions, so chords were spread across each line. Import the PDF itself for exact placement."), 400);
+
     if (!raw) return;
     if (/\n/.test(raw.trim())) setTimeout(afterChartPaste, 0);
     const r = convertChordsOverLyrics(raw);
+    if (spreadUsed) setTimeout(() => toast("This copy didn't include chord positions, so chords were spread across each line as a guess. Importing the original PDF places them exactly.", null, null, 8000), 600);
     if (fromPage && parseSong(r.text).chords.length < 2) { e.preventDefault(); pasteRejected = true; toast(NOT_A_CHART, null, null, 6000); return; }
     let s = ta.selectionStart, eSel = ta.selectionEnd;
     const prev = ta.value;
@@ -2790,7 +2826,7 @@ Time: 4/4
     return SECTION_RE.test(t);
   }
   function isPageFurniture(t) {
-    return /^\d{1,2}\/\d{1,2}\/\d{2,4},?\s+\d{1,2}:\d{2}/.test(t) || /^(https?:\/\/|www\.)\S+$/i.test(t) || /^\d+\s*\/\s*\d+$/.test(t) || /^page \d+( of \d+)?$/i.test(t);
+    return /^\d{1,2}\/\d{1,2}\/\d{2,4},?\s+\d{1,2}:\d{2}/.test(t) || /^(https?:\/\/|www\.)\S+$/i.test(t) || /^\d+\s*\/\s*\d+$/.test(t) || /^page \d+\s*((of|\/)\s*\d+)?$/i.test(t);
   }
   function parseHeader(rows, meta, bodySize) {
     if (!rows.length) return;
