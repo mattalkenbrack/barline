@@ -1096,7 +1096,7 @@ body.text-off .desk { display: none; }
   }
 
   // ---------- charts copied from a web page (HTML on the clipboard) ----------
-  const BUILD = "2026-12-01.10"; // shown in the ⋯ menu so it's clear which version is running
+  const BUILD = "2026-12-03.1"; // shown in the ⋯ menu so it's clear which version is running
   let lastPaste = null; // kept so it can be saved for troubleshooting
   function htmlToChart(html) {
     let doc;
@@ -1298,8 +1298,8 @@ body.text-off .desk { display: none; }
     const ls = text.split("\n");
     const lyric = l => l.trim() && !/^\s*(\[[^\]]*\]\s*$|>|\w+:\s)/.test(l) && !chordTokens(l.replace(/\[[^\]]*\]/g, " ").trim() || "x") && /[a-z]/i.test(l.replace(/\[[^\]]*\]/g, ""));
     const plainShort = l => lyric(l) && !/\[/.test(l) && l.trim().split(/\s+/).length <= 4 && !SECTION_RE.test(l.trim());
-    const cands = [];
-    for (let i = 1; i < ls.length; i++) {
+    const cands = [], start = ls.findIndex(l => /\[[^\]]*\]/.test(l) || SECTION_RE.test(l.trim()));
+    for (let i = Math.max(1, start + 1); i < ls.length; i++) {
       const prev = ls[i - 1], words = prev.replace(/\[[^\]]*\]/g, "").trim();
       if (!lyric(prev) || /[.!?;:"”)]$/.test(words) || !plainShort(ls[i])) continue;
       if ((words + " " + ls[i].trim()).length > 48 || cands[cands.length - 1] === i - 1) continue; // one wrap per line
@@ -1321,6 +1321,7 @@ body.text-off .desk { display: none; }
     for (let i = 0; i < lines.length; i++) {
       const t = lines[i].trim(); let m;
       if (/^\d{1,3}$/.test(t) || /^page \d+\s*((of|\/)\s*\d+)?$/i.test(t)) continue; // page number
+      if (isPageFurniture(t)) continue; // browser print header/footer: date and time, web address
       if ((m = t.match(/^CCLI Song\s*#?\s*(\d+)/i))) {
         meta.push("CCLI: " + m[1]);
         const lic = t.match(/Licen[cs]e\s*#?\s*(\d+)/i); if (lic) meta.push("License: " + lic[1]);
@@ -1335,7 +1336,67 @@ body.text-off .desk { display: none; }
       out.push(lines[i]);
     }
     if (copyright) meta.push("Copyright: " + copyright);
-    return (meta.length ? meta.join("\n") + "\n" : "") + cleanTabResidue(out).join("\n");
+    return (meta.length ? meta.join("\n") + "\n" : "") + unstreamSegments(cleanTabResidue(out)).join("\n");
+  }
+  // English words, to tell a word split by a chord ("trium" + "phant") from two words ("joyful" + "and").
+  // Loaded in the background from a public word list; a short built-in list covers being offline.
+  let WORDS = null;
+  const COMMON_WORDS = new Set(("a about above after again all alone always am among an and any are around as at away be because been before being below beside between beyond blessed blood bow but by called came can child christ come comes coming could cross day days dead death did do does done down each earth ever every eyes face faith father fear find fire for forever free from give given glory go god good grace great had hand hands has have he hear heart heaven held help her here high him his hold holy home hope how i if in into is it its jesus joy just king kingdom know land last let life light like lord love made make man may me mercy might mind more morning my name near need never new night no not now o of oh on one only open or our out over peace pow'r power praise pray reign rise risen said salvation save saved savior see seek shall she shine sin sing so son song soul spirit still such take than that the thee their them then there these they thine thing things this those thou through thy till time to too towards tree true trust truth under until up upon us very was water way we were what when where which while who whom why will with word world worship worthy would ye yea yet you your").split(" "));
+  function loadWords() {
+    if (WORDS || loadWords.busy || !navigator.onLine) return;
+    loadWords.busy = true;
+    const tiers = [10, 20, 35].map(n => fetch(`https://cdn.jsdelivr.net/npm/wordlist-english@1.2.1/english-words-${n}.json`).then(r => r.ok ? r.json() : []));
+    Promise.all(tiers).then(ls => { const w = new Set(); ls.forEach(l => l.forEach(x => w.add(x.toLowerCase()))); if (w.size > 1000) WORDS = w; }).catch(() => {}).finally(() => { loadWords.busy = false; });
+  }
+  // A copy out of a PDF viewer can put each chord and the lyric piece under it on lines of their own:
+  // "O / G / come all ye faithful / Bm / joyful / … / D / trium / Em / phant". Rebuild "[G]come all ye … [D]trium[Em]phant".
+  const CAP_WORDS = /^(I|I'm|I'll|King|Kings|Lord|God|Christ|Jesus|Father|Son|Spirit|Holy|Savior|Saviour|Lamb|Emmanuel|Immanuel|Israel|Bethlehem|Zion|Heaven|Mary|Messiah|He|Him|His|You|Your|Thee|Thy|Thou|Thine)$/;
+  function unstreamSegments(lines) {
+    const isLabel = l => /^\s*\[[^\]]+\]\s*$/.test(l) || SECTION_RE.test(l.trim());
+    const kind = l => { const t = l.trim(); if (!t) return "blank"; if (isLabel(l) || /^\s*(>|\w[\w ]*:\s)/.test(l)) return "other"; if (/\[[^\]]+\]/.test(t)) return "other"; return chordTokens(t) ? "chord" : "lyric"; };
+    const ks = lines.map(kind);
+    let pairs = 0, chordLines = 0;
+    for (let i = 0; i < lines.length; i++) if (ks[i] === "chord") {
+      chordLines++;
+      const n = lines[i].trim().split(/\s+/).length, nx = lines[i + 1];
+      if (n === 1 && ks[i + 1] === "lyric" && nx.trim().split(/\s+/).length <= 5) pairs++;
+    }
+    if (pairs < 6 || pairs < chordLines * 0.6) return lines;
+    // words seen whole inside a lyric piece count as real words too
+    const seen = new Set();
+    lines.forEach((l, i) => { if (ks[i] === "lyric") l.trim().split(/\s+/).slice(1, -1).forEach(w => seen.add(w.toLowerCase().replace(/[^a-z']/g, ""))); });
+    const known = w => { w = w.toLowerCase().replace(/[^a-z']/g, ""); return !!w && (seen.has(w) || COMMON_WORDS.has(w) || !!(WORDS && WORDS.has(w))); };
+    const out = [];
+    let cur = "", pending = null;
+    const flush = () => { if (cur.trim()) out.push(cur.replace(/\s+$/, "")); cur = ""; };
+    const plainCur = () => cur.replace(/\[[^\]]*\]/g, "");
+    for (let i = 0; i < lines.length; i++) {
+      const l = lines[i], k = ks[i], t = l.trim();
+      if (k === "chord") {
+        const single = t.split(/\s+/).length === 1;
+        if (single && ks[i + 1] === "lyric") { if (pending) cur += "[" + pending + "]"; pending = t; continue; }
+        if (pending) { cur += "[" + pending + "]"; pending = null; }
+        flush(); out.push(l); continue;
+      }
+      if (k !== "lyric") { if (pending) { cur += "[" + pending + "]"; pending = null; } flush(); out.push(l); continue; }
+      // a new line of the original starts at a capital: "O [G]come…" after "…adore him" (but not at "King", "Lord", …)
+      const b = t.split(/\s+/)[0], bw = b.replace(/[^A-Za-z']/g, "");
+      const lastW = (plainCur().match(/([A-Za-z']+)\W*$/) || [])[1] || "";
+      if (cur.trim() && /^[A-Z]/.test(bw) && !CAP_WORDS.test(bw) && !/^(to|the|a|an|of|in|on|at|for|and|with|my|your|our|his|by|from|into|unto|upon|o)$/i.test(lastW) && (!pending || plainCur().trim().split(/\s+/).length >= 4)) flush();
+      const prev = plainCur(), a = (prev.match(/(\S+)$/) || [])[1] || "";
+      let sep = "";
+      if (cur.trim()) {
+        const nb = (lines[i + 2] && ks[i + 1] === "chord" && ks[i + 2] === "lyric" && t.split(/\s+/).length === 1) ? lines[i + 2].trim().split(/\s+/)[0] : "";
+        const joinWord = /[A-Za-z]$/.test(a) && /^[a-z]/.test(b) && (known(a + b) || CAP_WORDS.test((a + b).replace(/[^A-Za-z']/g, "")) || nb && known(a + b + nb) || !known(a) && !known(b) && !(WORDS && b.length > 3 && known(b)));
+        sep = joinWord ? "" : " ";
+      }
+      cur += sep + (pending ? "[" + pending + "]" : "") + t;
+      pending = null;
+      if (/[;:.!?]["”')]?$/.test(t)) flush();
+    }
+    if (pending) cur += "[" + pending + "]";
+    flush();
+    return out;
   }
   // Guitar tab that a copy or OCR broke apart ("elBG -2-3-5--", "3---|"): drop the pieces, keep any chords or labels mixed in.
   // Intact tab (a block of full string lines) is left alone.
@@ -2026,7 +2087,7 @@ Time: 4/4
         raw = fromHtml;
       }
     }
-    else if (raw && /\bKey\s*-\s*[A-G]/.test(raw)) raw = songSelectHeader(raw);
+    if (raw && !/^\s*Title:/im.test(raw) && /\bKey\s*-\s*[A-G]/.test(raw)) raw = songSelectHeader(raw);
     spreadUsed = false;
     if (raw && !/\[[^\]]*\]\S/.test(raw)) { const und = undotChart(raw); if (und) raw = und; }
     if (raw) raw = cleanChartText(raw);
@@ -3031,7 +3092,7 @@ Time: 4/4
     return SECTION_RE.test(t);
   }
   function isPageFurniture(t) {
-    return /^\d{1,2}\/\d{1,2}\/\d{2,4},?\s+\d{1,2}:\d{2}/.test(t) || /^(https?:\/\/|www\.)\S+$/i.test(t) || /^\d+\s*\/\s*\d+$/.test(t) || /^page \d+\s*((of|\/)\s*\d+)?$/i.test(t);
+    return /^\d{1,2}\/\d{1,2}\/\d{2,4},?\s+\d{1,2}:\d{2}/.test(t) || /^(https?:\/\/|www\.)\S+(\s+\d+\s*\/\s*\d+)?$/i.test(t) || /^\d+\s*\/\s*\d+$/.test(t) || /^page \d+\s*((of|\/)\s*\d+)?$/i.test(t);
   }
   function parseHeader(rows, meta, bodySize) {
     if (!rows.length) return;
@@ -4085,6 +4146,7 @@ Time: 4/4
   render();
   renderSetNav();
   restoreFolder();
+  setTimeout(() => (window.requestIdleCallback || (f => f()))(loadWords), 4000);
   statusEl.textContent = storageOk ? "Saved" : "Not saved";
 })();
 </script>
